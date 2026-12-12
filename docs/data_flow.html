@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jomnuy · data flow</title>
+<style>
+  :root { --bg:#f8f1e7; --ink:#221c1a; --ink2:#6d625a; --card:#fbf7f0; --line:#d9cdbd; --green:#4f9e62; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.55 "JetBrains Mono","IBM Plex Mono","DejaVu Sans Mono",ui-monospace,monospace; }
+  header { padding:18px 20px 6px; max-width:1440px; margin:auto; }
+  h1 { font-size:20px; margin:0 0 4px; } p.sub { margin:0; color:var(--ink2); }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px 20px; max-width:1440px; margin:auto; }
+  button, select { font:inherit; font-weight:700; color:var(--ink); background:var(--card); border:2px solid var(--ink); border-radius:999px; padding:6px 14px; cursor:pointer; box-shadow:0 2px 0 var(--ink); }
+  button[aria-current="step"] { background:var(--ink); color:var(--bg); }
+  .stage { max-width:1440px; margin:auto; overflow-x:auto; }
+  svg { display:block; width:100%; min-width:900px; height:auto; }
+  .notes { max-width:1440px; margin:auto; display:grid; grid-template-columns:2fr 1fr; gap:14px; padding:4px 20px 32px; }
+  .box { background:var(--card); border:1.5px solid var(--line); border-radius:14px; padding:14px 16px; }
+  .box h2 { font-size:15px; margin:0 0 8px; } .box ul { margin:0; padding-left:18px; } code { background:#efe6d8; border-radius:4px; padding:0 4px; }
+  @media (max-width:800px) { .notes { grid-template-columns:1fr; } }
+  .node { transition:opacity .35s; } .node.dim { opacity:.28; }
+  .edge { transition:opacity .35s; }
+  .node text { paint-order:stroke; stroke:#f8f1e7; stroke-width:3px; stroke-opacity:.6; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Jomnuy · ជំនួយ — how data moves</h1>
+  <p class="sub">CamDX sandbox ↔ Jomnuy server ↔ citizen and institutions. Synthetic data. Pick a step, or let it play.</p>
+</header>
+<div class="bar">
+  <button id="prev" aria-label="Previous step">‹</button>
+  <button id="play">Pause</button>
+  <button id="next" aria-label="Next step">›</button>
+  <span id="steps" style="display:contents"></span>
+  <label>Institution type <select id="kind"></select></label>
+</div>
+<div class="stage"><svg id="svg" viewBox="0 0 1440 990" role="img" aria-label="Animated data flow diagram"></svg></div>
+<div class="notes">
+  <div class="box"><h2 id="title"></h2><ul id="body"></ul></div>
+  <div class="box"><h2>Stored at this step</h2><ul id="stored"></ul></div>
+</div>
+
+<script>
+const NS = "http://www.w3.org/2000/svg", svg = document.getElementById("svg");
+const el = (tag, attrs = {}, parent = svg) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+const text = (parent, x, y, str, size = 13, extra = {}) => { const t = el("text", { x, y, "text-anchor": "middle", "font-size": size, "font-weight": 700, fill: "#221c1a", ...extra }, parent); t.textContent = str; return t; };
+const INK = "#221c1a";
+const COL = { blue: ["#dbe7f6", "#b3cbea", "#9fb9da"], pink: ["#e9dff3", "#f0c4bd", "#e2aaa8"], sand: ["#f6ead2", "#ecd5a6", "#d9bf8a"], mint: ["#e0f0e2", "#bfdfc4", "#a5cbac"], lilac: ["#ebe4f7", "#d3c5ee", "#bcaade"] };
+
+/* ---------- isometric shapes ---------- */
+function rounded(pts, r) {
+  let d = "";
+  pts.forEach((p, i) => {
+    const a = pts[(i + pts.length - 1) % pts.length], b = pts[(i + 1) % pts.length];
+    const cut = q => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]), k = Math.min(r, L / 2) / L; return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; };
+    const s = cut(a), e = cut(b);
+    d += `${i ? "L" : "M"}${s} Q${p} ${e} `;
+  });
+  return d + "Z";
+}
+function tile(g, x, y, w) {
+  const d = rounded([[x, y - w / 2], [x + w, y], [x, y + w / 2], [x - w, y]], 14);
+  el("path", { d, fill: "#e9efdc", "fill-opacity": .45, stroke: "#b5d0a6", "stroke-width": 5 }, g);
+  el("path", { d, fill: "none", stroke: "#7fae77", "stroke-width": 1.2 }, g);
+}
+function cube(g, x, y, w, h, c) {                       // (x,y) = centre of the top face
+  const t = w / 2, hex = [[x, y - t], [x + w, y], [x + w, y + h], [x, y + h + t], [x - w, y + h], [x - w, y]];
+  el("path", { d: rounded([[x, y - t], [x + w, y], [x, y + t], [x - w, y]], 14), fill: c[0] }, g);
+  el("path", { d: rounded(hex, 14), fill: c[1], stroke: INK, "stroke-width": 2.5 }, g);
+  el("path", { d: `M${x},${y + t} L${x + w - 3},${y + 2} L${x + w - 3},${y + h - 2} L${x},${y + h + t - 3} Z`, fill: c[2] }, g);
+  el("path", { d: rounded([[x, y - t], [x + w, y], [x, y + t], [x - w, y]], 14), fill: c[0], stroke: INK, "stroke-width": 1 }, g);
+  el("path", { d: rounded(hex, 14), fill: "none", stroke: INK, "stroke-width": 2.5 }, g);
+}
+function cylinder(g, x, y, rx, h, body = COL.pink) {    // (x,y) = centre of the top face
+  const ry = rx * .48;
+  el("path", { d: `M${x - rx},${y} L${x - rx},${y + h} A${rx},${ry} 0 0 0 ${x + rx},${y + h} L${x + rx},${y} Z`, fill: body[1], stroke: INK, "stroke-width": 2.5 }, g);
+  el("ellipse", { cx: x, cy: y, rx, ry, fill: body[0], stroke: INK, "stroke-width": 2.5 }, g);
+}
+function pill(parent, x, y, str, { bg = "#fbf7f0", fg = INK, size = 12.5 } = {}) {
+  const g = el("g", {}, parent), w = str.length * size * .61 + 22, h = size + 13;
+  el("rect", { x: x - w / 2, y: y - h / 2 + 2.5, width: w, height: h, rx: h / 2, fill: INK }, g);
+  el("rect", { x: x - w / 2, y: y - h / 2, width: w, height: h, rx: h / 2, fill: bg, stroke: INK, "stroke-width": 2 }, g);
+  text(g, x, y + size * .36, str, size, { fill: fg });
+  return g;
+}
+const ICONS = {
+  db: "M-9-7a9 4 0 1 0 18 0a9 4 0 1 0-18 0 M-9-7v14c0 2 4 4 9 4s9-2 9-4v-14 M-9 0c0 2 4 4 9 4s9-2 9-4",
+  server: "M-11-11h22v9h-22z M-11 2h22v9h-22z M-7-6.5h2 M-7 6.5h2 M0-6.5h7 M0 6.5h7",
+  phone: "M-7-12h14v24h-14z M-2 8h4",
+  house: "M-11 0L0-10L11 0 M-8-2v13h16v-13 M-2 11v-7h4v7",
+};
+const icon = (g, x, y, name) => el("path", { d: ICONS[name], transform: `translate(${x} ${y})`, fill: "none", stroke: INK, "stroke-width": 2.2, "stroke-linejoin": "round", "stroke-linecap": "round" }, g);
+
+/* ---------- background grid ---------- */
+const pat = el("pattern", { id: "iso", width: 60, height: 34.64, patternUnits: "userSpaceOnUse" }, el("defs"));
+el("path", { d: "M0,0 L60,34.64 M0,34.64 L60,0", stroke: "#e6dbc9", "stroke-width": 1, fill: "none" }, pat);
+el("rect", { width: 1440, height: 990, fill: "url(#iso)" });
+
+/* ---------- nodes ---------- */
+const N = {};                                            // id -> {x, y, r, g}
+const edgeLayer = el("g"), nodeLayer = el("g"), fx = el("g");
+const node = (id, x, y, r, draw) => { const g = el("g", { class: "node" }, nodeLayer); draw(g, x, y); N[id] = { x, y: y + 14, r, g }; };
+
+const MIN = [["MOI", "people · ID · civil"], ["MOH", "health · HEF"], ["MOP", "IDPoor · areas"], ["MLVT", "NSSF · payments"], ["MOSVY", "shocks · referrals"], ["MOEYS", "education"], ["MOC", "business"], ["MEF", "tax"], ["MPWT", "vehicles · alerts"]];
+MIN.forEach(([id, what], n) => {
+  const i = n % 3, j = Math.floor(n / 3), x = 250 + (i - j) * 82, y = 158 + (i + j) * 72;
+  node(id, x, y, 30, g => { tile(g, x, y + 26, 52); cylinder(g, x, y, 30, 26); text(g, x, y + 20, id, 12.5); text(g, x, y + 54, what, 10.5, { fill: "#6d625a" }); });
+});
+pill(nodeLayer, 250, 90, "CamDX sandbox · read-only · 9 owners used");
+node("gw", 500, 440, 56, (g, x, y) => { tile(g, x, y + 46, 90); cube(g, x, y, 54, 40, COL.sand); text(g, x, y + 5, "CamDX API", 12.5); pill(g, x, y - 46, "Bearer token"); });
+node("srv", 750, 520, 82, (g, x, y) => { tile(g, x, y + 66, 130); cube(g, x, y, 80, 62, COL.blue); icon(g, x, y - 12, "server"); text(g, x, y + 20, "Jomnuy server", 13.5); text(g, x - 36, y + 66, "FastAPI", 11, { fill: "#3d4d66" }); pill(g, x, y - 62, "auth · filter · audit"); });
+node("cache", 750, 262, 46, (g, x, y) => { tile(g, x, y + 36, 74); cylinder(g, x, y, 42, 28, COL.mint); text(g, x, y + 24, "RAM cache", 11.5); pill(g, x, y - 40, "120 s · 1 h"); });
+node("db", 750, 790, 66, (g, x, y) => { tile(g, x, y + 66, 110); cylinder(g, x, y, 62, 66); icon(g, x, y + 40, "db"); text(g, x, y + 66, "SQLite", 13); pill(g, x, y + 126, "qr_tokens · grants · audit · institutions", { size: 11.5 }); });
+node("cit", 420, 740, 62, (g, x, y) => { tile(g, x, y + 50, 100); cube(g, x, y, 60, 46, COL.mint); icon(g, x, y - 6, "phone"); text(g, x, y + 24, "Citizen", 13.5); pill(g, x, y + 118, "phone browser (PWA)"); });
+
+const KINDS = {
+  clinic:    ["Clinic",        ["MOI","MOH","MOP","MLVT"],                 "IDPoor, HEF, NSSF, NSSF payments"],
+  hospital:  ["Hospital",      ["MOI","MOH","MOP","MLVT"],                 "IDPoor, HEF, NSSF, payments, clinical records"],
+  social:    ["Social office", ["MOI","MOH","MOP","MLVT","MOSVY"],         "4 programmes, payments, shocks, referrals, ID documents, households, priority"],
+  planning:  ["Planning",      ["MOI","MOP","MOSVY"],                      "IDPoor, shocks, referrals, households"],
+  nssf:      ["NSSF office",   ["MOI","MLVT"],                             "NSSF status, payments"],
+  identity:  ["ID registry",   ["MOI"],                                    "identity documents"],
+  school:    ["School",        ["MOI","MOP","MOEYS","MOSVY"],              "IDPoor, education records, shocks"],
+  business:  ["Business",      ["MOI","MOC","MEF","MOSVY"],                "businesses, tax registration, patents, shocks"],
+  transport: ["Transport",     ["MOI","MPWT"],                             "vehicles, inspection status"],
+  commune:   ["Commune",       ["MOI","MOH"],                              "residence, civil records, birth notices, lost reports"],
+  counter:   ["Service desk",  ["MOI","MOH","MOSVY","MOC","MOEYS","MPWT"], "applications + evidence check, ID documents"],
+  flood:     ["Flood relief",  ["MOI","MOP","MOSVY","MPWT"],               "Family Package, shocks, flood alerts"],
+};
+Object.entries(KINDS).forEach(([id, [name]], n) => {
+  const col = n % 2, row = Math.floor(n / 2), x = 1130 + col * 200, y = 108 + row * 136 + col * 56;
+  node("i_" + id, x, y, 50, g => { tile(g, x, y + 34, 76); cube(g, x, y, 46, 30, COL.lilac); icon(g, x, y - 2, "house"); pill(g, x, y + 70, name, { size: 11.5 }); });
+});
+pill(nodeLayer, 1230, 40, "12 institution types · each gets its own slice");
+N.wp = { x: 540, y: 962, r: 0 }; N.wp2 = { x: 940, y: 962, r: 0 };   // the QR is shown, not sent: routed along the bottom
+
+/* ---------- animation engine ---------- */
+let kind = "social", cur = 0, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, clock = 0, last = 0, packets = [], edges = [], total = 1;
+const HOP = 1.0;
+const F = (path, label, at, res = false) => ({ path, label, at, res });
+function segment(a, b) {
+  const A = N[a], B = N[b], dx = B.x - A.x, dy = B.y - A.y, L = Math.hypot(dx, dy);
+  return [[A.x + dx / L * A.r, A.y + dy / L * A.r], [B.x - dx / L * B.r, B.y - dy / L * B.r]];
+}
+function arrow(g, [x, y], [fx_, fy_]) {
+  const a = Math.atan2(y - fy_, x - fx_), p = d => [x - 12 * Math.cos(a + d), y - 12 * Math.sin(a + d)];
+  el("path", { d: `M${x},${y} L${p(.45)} L${p(-.45)} Z`, fill: INK }, g);
+}
+
+/* ---------- the steps ---------- */
+const STEPS = [
+  { name: "1 · Sign in", title: "Citizen signs in with an ID card",
+    flows: () => [F(["cit","srv"], "POST /api/auth/citizen", 0), F(["srv","gw","MOI"], "identity-documents, people/{id}", 1.1), F(["MOI","gw","srv"], "record to compare", 3.3, true), F(["srv","cit"], "session cookie", 5.5, true)],
+    body: ["The browser decodes the card's QR and posts <code>JMNY-ID1.&lt;data&gt;.&lt;HMAC&gt;</code>.", "The server verifies the signature, finds the national ID number, then matches name, date of birth, gender and issue date with MOI.", "Lost, revoked or expired documents are refused.", "Reply: a signed <code>HttpOnly</code> cookie, valid 8 hours."],
+    stored: ["Nothing in the database.", "MOI replies cached in RAM for 1 h."] },
+  { name: "2 · My data", title: "Citizen reads their own record",
+    flows: () => [F(["cit","srv"], "GET /api/me, /api/me/more", 0), F(["srv","cache"], "cached?", 1.0), ...["MOI","MOH","MOP","MLVT","MOSVY","MOEYS","MOC","MEF","MPWT"].map((m, i) => F([m,"gw","srv"], i === 0 ? "GET people/{id}/…" : "", 2.0 + i * .12, true)), F(["srv","cit"], "everything about me", 4.5, true)],
+    body: ["All items are granted: the citizen is the data subject.", "Most reads are MOI <b>LINK</b> routes (<code>/people/{id}/coverages</code>, <code>/shock-events</code>, …) that return other ministries' records.", "Independent reads run in parallel. Repeats within the cache time cost no API call."],
+    stored: ["RAM cache only (120 s, reference data 1 h).", "Self-views are not written to the audit log."] },
+  { name: "3 · QR", title: "A rotating QR, with no personal data in it",
+    flows: () => [F(["cit","srv"], "GET /api/me/qr", 0), F(["srv","db"], "INSERT qr_tokens", 1.0), F(["srv","cit"], "jomnuy:<random token>", 2.1, true)],
+    body: ["A new token every 25 seconds; each one lives 75 seconds.", "The QR is only a random reference. No name, number or record is inside.", "No CamDX call is made."],
+    stored: ["<code>qr_tokens</code>: token, person ID, expiry. Expired rows are deleted."] },
+  { name: "4 · Institution", title: "An institution signs in",
+    flows: k => [F(["i_"+k,"srv"], "POST /api/auth/institution", 0), F(["srv","db"], "check PBKDF2 hash", 1.1), F(["db","srv"], "type = " + k, 2.2, true), F(["srv","i_"+k], "session cookie", 3.3, true)],
+    body: ["Code and passcode; there is no public list of institutions.", "Passcodes are stored salted and hashed (PBKDF2, 120,000 rounds).", "Six failures in ten minutes blocks further tries."],
+    stored: ["<code>institutions</code>: code, type, names, salt, hash (seed data)."] },
+  { name: "5 · Scan", title: "Scan: only this type's slice comes back",
+    flows: k => [F(["cit","wp","wp2","i_"+k], "show QR → camera", 0), F(["i_"+k,"srv"], "POST /api/scan", 3.1), F(["srv","db"], "bind QR · 10-min visit · audit", 4.2), ...KINDS[k][1].map((m, i) => F(["srv","gw",m], i ? "" : "allowed reads only", 5.4 + i * .15)), ...KINDS[k][1].map((m, i) => F([m,"gw","srv"], i ? "" : "records", 7.6 + i * .15, true)), F(["srv","i_"+k], "filtered JSON", 10.2, true)],
+    body: k => [`<b>${KINDS[k][0]}</b> receives: ${KINDS[k][2]}.`, `Ministries whose data is read: ${KINDS[k][1].join(", ")}.`, "The first institution to scan a code owns it; anyone else gets <code>qr_used</code>.", "The reply carries a visit ID in place of the person ID.", "Change the type in the menu above to compare."],
+    stored: ["<code>qr_tokens.bound_to</code> = the institution.", "<code>grants</code>: visit ID, person, institution, start, end.", "<code>audit</code>: time, who, which ministry, which route."] },
+  { name: "6 · Visit open", title: "While the result is on screen",
+    flows: k => [F(["i_"+k,"srv"], "GET /api/scan/status/{visit}", 0), F(["srv","db"], "still open?", 1.1), F(["srv","i_"+k], "{ active: true }", 2.2, true)],
+    body: ["The institution's screen asks every 4 seconds.", "The result lives only in browser memory and is wiped when the visit is over.", "The visit lasts 10 minutes. No CamDX call is made."],
+    stored: ["Nothing new."] },
+  { name: "7 · End access", title: "The citizen ends access and checks the log",
+    flows: k => [F(["cit","srv"], "POST /api/me/revoke", 0), F(["srv","db"], "end visits · expire QR", 1.1), F(["i_"+k,"srv"], "status?", 2.3), F(["srv","i_"+k], "{ active: false } → wipe", 3.4, true), F(["cit","srv"], "GET /api/me/log", 4.6), F(["srv","cit"], "who saw what, when", 5.7, true)],
+    body: ["Every open visit is closed and every outstanding QR code dies, so an old code cannot reopen access.", "The institution's screen wipes itself at its next check.", "The log lists each scan, the institution and the ministries read."],
+    stored: ["<code>grants.ended_at</code> set.", "<code>qr_tokens.expires_at</code> set to 0."] },
+];
+
+function show(n) {
+  cur = (n + STEPS.length) % STEPS.length; clock = 0;
+  const s = STEPS[cur], flows = s.flows(kind);
+  edgeLayer.innerHTML = ""; fx.innerHTML = ""; packets = []; edges = [];
+  const active = new Set(flows.flatMap(f => f.path).concat("srv"));
+  if (active.has("gw")) active.add("cache");
+  // every possible link, faint
+  const faint = (a, b, dash) => { const [p, q] = segment(a, b); el("line", { x1: p[0], y1: p[1], x2: q[0], y2: q[1], stroke: INK, "stroke-width": 1.2, opacity: .12, "stroke-dasharray": dash || "" }, edgeLayer); };
+  MIN.forEach(([m]) => faint(m, "gw", "4 5"));
+  Object.keys(KINDS).forEach(k => faint("srv", "i_" + k));
+  [["gw","srv"],["srv","cache"],["srv","db"],["cit","srv"]].forEach(([a, b]) => faint(a, b));
+  const seen = new Set();
+  flows.forEach(f => f.path.slice(1).forEach((b, i) => {
+    const a = f.path[i], key = [a, b].sort().join("|");
+    if (seen.has(key)) return; seen.add(key);
+    const [p, q] = segment(a, b), g = el("g", { class: "edge" }, edgeLayer), optical = a.startsWith("wp") || b.startsWith("wp");
+    el("line", { x1: p[0], y1: p[1], x2: q[0], y2: q[1], stroke: INK, "stroke-width": 2.4, "stroke-dasharray": optical ? "2 7" : "", "stroke-linecap": "round" }, g);
+    if (!b.startsWith("wp")) arrow(g, q, p);
+    if (!a.startsWith("wp")) arrow(g, p, q);
+  }));
+  for (const id in N) if (N[id].g) N[id].g.classList.toggle("dim", !active.has(id));
+  flows.forEach(f => {
+    const hops = f.path.slice(1).map((b, i) => segment(f.path[i], b));
+    const ring = el("circle", { r: 9, fill: "none", stroke: "#4f9e62", "stroke-width": 4, opacity: 0 }, fx);
+    const g = el("g", { opacity: 0 }, fx);
+    el("rect", { x: -7, y: -7, width: 14, height: 14, rx: 3, fill: f.res ? "#4f9e62" : "#5b5266", stroke: INK, "stroke-width": 2 }, g);
+    if (f.label) pill(g, 0, -23, f.label, { bg: f.res ? "#e0f0e2" : "#fbf7f0", size: 11.5 });
+    packets.push({ ...f, hops, g, ring });
+  });
+  total = Math.max(...packets.map(p => p.at + p.hops.length * HOP)) + 1.4;
+  document.getElementById("title").textContent = s.title;
+  document.getElementById("body").innerHTML = (typeof s.body === "function" ? s.body(kind) : s.body).map(x => `<li>${x}</li>`).join("");
+  document.getElementById("stored").innerHTML = s.stored.map(x => `<li>${x}</li>`).join("");
+  document.querySelectorAll("#steps button").forEach((b, i) => i === cur ? b.setAttribute("aria-current", "step") : b.removeAttribute("aria-current"));
+  draw();
+}
+
+function draw() {
+  const t = clock % total;
+  for (const p of packets) {
+    const k = (t - p.at) / HOP, on = k >= 0 && k < p.hops.length;
+    p.g.setAttribute("opacity", on ? 1 : 0);
+    if (on) {
+      const [a, b] = p.hops[Math.floor(k)], u = k % 1, e = u < .5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2;
+      p.g.setAttribute("transform", `translate(${a[0] + (b[0] - a[0]) * e} ${a[1] + (b[1] - a[1]) * e})`);
+    }
+    const after = k - p.hops.length;                    // green pulse where the packet lands
+    if (after >= 0 && after < .6) { const [x, y] = p.hops[p.hops.length - 1][1]; p.ring.setAttribute("cx", x); p.ring.setAttribute("cy", y); p.ring.setAttribute("r", 8 + after * 28); p.ring.setAttribute("opacity", 1 - after / .6); }
+    else p.ring.setAttribute("opacity", 0);
+  }
+}
+
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000 || 0); last = now;
+  if (playing) {
+    clock += dt;
+    if (clock > total + 2.5) show(cur + 1);             // one full run, a short pause, next step
+    else draw();
+  }
+  requestAnimationFrame(frame);
+}
+
+const sel = document.getElementById("kind");
+Object.entries(KINDS).forEach(([id, [name]]) => sel.add(new Option(name, id, false, id === kind)));
+sel.onchange = () => { kind = sel.value; show(cur < 3 ? 4 : cur); };
+STEPS.forEach((s, i) => { const b = document.createElement("button"); b.textContent = s.name; b.onclick = () => show(i); document.getElementById("steps").appendChild(b); });
+const playBtn = document.getElementById("play");
+const label = () => playBtn.textContent = playing ? "Pause" : "Play";
+playBtn.onclick = () => { playing = !playing; label(); };
+document.getElementById("prev").onclick = () => show(cur - 1);
+document.getElementById("next").onclick = () => show(cur + 1);
+// ?step=5&t=3 opens a given moment (handy for slides and screenshots)
+const Q = new URLSearchParams(location.search);
+if (KINDS[Q.get("kind")]) { kind = Q.get("kind"); sel.value = kind; }
+show(Number(Q.get("step") || 1) - 1);
+if (Q.has("t")) { clock = Number(Q.get("t")); playing = false; draw(); }
+label();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
