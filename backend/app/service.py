@@ -5,7 +5,7 @@ from datetime import date
 from . import camdx, card, db, security
 from .access import Session
 from .config import PROG_OWNER, PROGRAMMES
-from . import extras
+from . import extras, face
 from .institutions import KIND_ITEMS, Institution
 from .rules import best_status, priority
 
@@ -53,9 +53,31 @@ def match_card(code: str) -> tuple[str, dict, list[str]]:
     return person["id"], f, list(checks)
 
 
-def login_citizen(code: str) -> dict:
-    """Sign in with the ID card alone: it must be signed, match MOI's records, and be a usable (not lost/expired) document."""
+def mock_face(person_id: str, gender: str) -> str:
+    return face.data_uri(person_id, gender)
+
+
+def require_pin(person_id: str, pin: str | None) -> None:
+    """Raise unless `pin` is this person's PIN. Five wrong tries lock the person for ten minutes."""
+    if security.pin_throttle.blocked(person_id):
+        raise AuthError("pin_locked", 429)
+    if not db.has_pin(person_id):
+        raise AuthError("no_pin", 403)
+    if not db.check_pin(person_id, pin or ""):
+        security.pin_throttle.fail(person_id)
+        raise AuthError("bad_pin", 403)
+    security.pin_throttle.clear(person_id)
+
+
+def login_citizen(code: str, pin: str, face_check: str | None = None) -> dict:
+    """Card (signed, matches MOI, usable) + PIN. The first time, a face check (SIMULATED here) comes before setting the PIN."""
     person_id, f, _ = match_card(code)
+    if db.has_pin(person_id):
+        require_pin(person_id, pin)
+    else:
+        if face_check != "simulated":        # production: a CamDigiKey face + liveness result, verified server-side
+            raise AuthError("face_required", 403)
+        db.set_pin(person_id, pin)
     return {"id": person_id, "name": f["en"], "name_kh": f["kh"]}
 
 
@@ -75,7 +97,7 @@ def build_profile(s: Session, programmes: set[str] | None = None, referrals: boo
     person = camdx.get(f"/moi/open-api/v1/people/{person_id}")
     s.note("MOI", f"/moi/open-api/v1/people/{person_id}")
     out: dict = {"person": {"id": person_id, "name": person.get("full_name"), "name_kh": person.get("full_name_kh")},
-                 "granted": sorted(s.granted)}
+                 "granted": sorted(s.granted), "photo": face.data_uri(person_id, person.get("gender"))}
 
     households: list[str] = []
     if s.has("coverage") or s.has("shock"):
@@ -164,7 +186,7 @@ def shared_view(inst: Institution, person_id: str, grant: dict) -> dict:
     rich = inst.kind in ("social", "planning")          # these two also see referrals + household count
     sess = Session(person_id, inst.id, "shared-qr", fields, grant["id"])
     prof = build_profile(sess, programmes=progs, referrals=rich)
-    out: dict = {"kind": inst.kind, "items": sorted(allowed), "person": {"id": grant["id"], "name": prof["person"]["name"], "name_kh": prof["person"]["name_kh"]}}
+    out: dict = {"kind": inst.kind, "items": sorted(allowed), "person": {"id": grant["id"], "name": prof["person"]["name"], "name_kh": prof["person"]["name_kh"]}, "photo": prof["photo"]}
     for k in ("coverage", "shocks", "area", "identity", "payments") + (("referrals",) if rich else ()):
         if k in prof:
             out[k] = prof[k]

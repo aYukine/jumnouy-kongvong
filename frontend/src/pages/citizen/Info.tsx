@@ -18,7 +18,7 @@ export default function Info() {
     <>
       <Head title={title} line={line} />
       <div className="stack">
-        <div className="card stack"><PersonRow person={d.person} />{area && <div className="row wrap"><Pill icon="map" tone="grey">{area}</Pill></div>}</div>
+        <div className="card stack"><PersonRow person={d.person} photo={d.photo} />{area && <div className="row wrap"><Pill icon="map" tone="grey">{area}</Pill></div>}</div>
         <Detail d={d} />
         {more.isLoading && <Spinner />}
         {more.isError && <ErrorView onRetry={() => more.refetch()} />}

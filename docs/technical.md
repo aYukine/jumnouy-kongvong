@@ -3,7 +3,7 @@
 **Connecting ministry data so shock-affected families get help in time.**
 
 Jomnuy is a mediator between citizens, institutions and government data on the CamDX **sandbox** (synthetic data only).
-A citizen proves who they are with an ID card and shows a short-lived QR code. An institution scans it, the citizen
+A citizen signs in with an ID card and a PIN (with a simulated face check the first time) and shows a short-lived QR code. An institution scans it, the citizen
 approves, and only then does it receive the slice of data set for its *type*, for ten minutes. Ministry data is read on demand and never written to disk.
 
 Animated data-flow diagram: [`data_flow.html`](data_flow.html) (open in any browser, works offline).
@@ -48,7 +48,7 @@ The browser never calls CamDX: the sandbox sends no CORS headers and the team to
 
 ## 2. Identity and authentication
 
-### 2.1 Citizen: ID card only
+### 2.1 Citizen: ID card and PIN
 
 The card's QR holds `JMNY-ID1.<base64url JSON>.<HMAC-SHA256, 32 hex>` with number, English and Khmer name, date of birth,
 gender and issue date.
@@ -58,7 +58,20 @@ gender and issue date.
 3. Load the person record and compare name (EN and KH, order-independent), date of birth, gender and issue date.
 4. Refuse `LOST`, `REVOKED` or expired documents.
 
-Error codes: `card_invalid`, `card_mismatch`, `id_lost`, `id_revoked`, `id_expired`.
+Then the PIN (6 digits):
+
+- **First sign-in:** a face check, then the citizen chooses a PIN. **The face check is a mock-up**: it animates the steps
+  (find the face, liveness head turn, compare with the record) and compares nothing. A camera or uploaded picture stays in
+  the browser. The server only receives `face: "simulated"`.
+- **Later sign-ins:** card and PIN. The same PIN is required to approve an institution's request.
+- Stored as PBKDF2-HMAC-SHA256 with a per-person salt. Five wrong tries lock that person for ten minutes, on any device.
+- A forgotten PIN has no self-service reset. For the demo: `python -m app.reset_pin` forgets all PINs.
+
+Error codes: `card_invalid`, `card_mismatch`, `id_lost`, `id_revoked`, `id_expired`, `face_required`, `bad_pin`, `pin_locked`.
+
+**Mock record photo.** The sandbox has no photos, so `backend/app/face.py` draws a face for each person (male or female by
+the recorded gender, always the same for the same person). It is printed on the demo card and shown to an approved
+institution, so staff can check the person in front of them against it.
 
 ### 2.2 Institution: code and passcode
 
@@ -111,7 +124,7 @@ from the ministries before approval.
 | `counter` | – | service applications and whether their evidence exists, identity documents |
 | `flood` | Family Package | shocks, flood alerts and incidents in the area |
 
-Every institution also receives the person's name. Where shock data is included, the area name comes with it.
+Every institution also receives the person's name and mock record photo. Where shock data is included, the area name comes with it.
 Every data read goes through a `Session` object that holds the granted fields; a fetch for any other field raises `Denied`.
 
 **Priority score** (social office only, when all four programmes are present): IDPoor 30, HEF 20, NSSF 15, Family
@@ -129,7 +142,7 @@ Interactive reference: `/api/docs`.
 |---|---|---|
 | `GET /api/auth/session` | anyone | Who is signed in |
 | `POST /api/auth/card` | anyone | Check a card without signing in; number returned masked |
-| `POST /api/auth/citizen` | anyone | Sign in with a card |
+| `POST /api/auth/citizen` | anyone | Sign in with a card and PIN (first time: face check, new PIN) |
 | `POST /api/auth/institution` | anyone | Sign in with code and passcode |
 | `POST /api/auth/logout` | anyone | Clear the cookie |
 | `GET /api/me` | citizen | Coverage, payments, shocks, referrals, identity documents |
@@ -138,7 +151,7 @@ Interactive reference: `/api/docs`.
 | `POST /api/me/revoke` | citizen | End every visit and QR |
 | `GET /api/me/log` | citizen | Who scanned, what was read, which visits are open |
 | `GET /api/me/requests` | citizen | Who is waiting for approval, and for which items |
-| `POST /api/me/requests/{visit}` | citizen | `{approve: true or false}` |
+| `POST /api/me/requests/{visit}` | citizen | `{approve, pin}`; the PIN is required to approve |
 | `POST /api/scan` | institution | Redeem a QR; creates a request, returns no data |
 | `GET /api/scan/status/{visit}` | institution | `pending`, `approved`, `denied` or `ended` |
 | `GET /api/scan/result/{visit}` | institution | The type's slice, only after approval |
@@ -221,6 +234,7 @@ No ministry record is written to the database or to the browser's persistent sto
 qr_tokens    (token PK, person_id, expires_at, bound_to)
 grants       (id PK, person_id, grantee, created_at, expires_at, ended_at, approved_at, denied_at)
 audit        (id PK, ts, request_id, person_id, actor, purpose, consent_id, owner, route, decision)
+pins         (person_id PK, salt, pin_hash, created_at)
 institutions (id PK, kind, ministry, name_en, name_kh, area_en, area_kh, salt, pass_hash)
 ```
 
@@ -242,15 +256,16 @@ by scan. A citizen reading their own record is not logged.
 
 ## 8. Security posture and known limits
 
-In place: citizen approval before any read, signed `HttpOnly` cookies, hashed passcodes, sign-in throttling, server-side per-type filtering, short-lived
+In place: citizen PIN at sign-in and approval, citizen approval before any read, signed `HttpOnly` cookies, hashed passcodes, sign-in throttling, server-side per-type filtering, short-lived
 single-institution QR tokens, citizen-side revocation and log, a read-only container with all capabilities dropped,
 published on `127.0.0.1` by default.
 
 Limits of this prototype:
 
-- **ID cards are demo cards.** The issuer key has a default in the source, so anyone with the code can forge a card. A card
-  also proves only possession of its QR, not that the holder is the person. Production needs MOI signature verification
-  and a second factor or face match.
+- **ID cards are demo cards.** The issuer key has a default in the source, so anyone with the code can forge a card.
+- **The face check is not real.** Whoever first signs in with a card sets its PIN, so a stolen card of someone who never
+  registered can be claimed. Staff comparing the record photo is the only check of the person. Production needs
+  CamDigiKey face matching with liveness, verified on the server, and MOI signature verification of the card.
 - **Institution accounts are seeded demo passcodes.** Change them before exposing the app; production should use
   CamDX-issued credentials.
 - **Filtering happens after fetching** for coverage: the server reads all of a person's programmes, then drops those the

@@ -13,11 +13,21 @@ class CardIn(BaseModel):
     card: Annotated[str, StringConstraints(min_length=10, max_length=2000)]
 
 
+Pin = Annotated[str, StringConstraints(pattern=r"^\d{6}$")]
+
+
+class CitizenIn(CardIn):
+    pin: Pin
+    face: str | None = None     # "simulated" on the first sign-in (mock face check)
+
+
 class CardOut(BaseModel):
     name: str
     name_kh: str
     number: str                 # masked, e.g. DOC-••83
     verified: list[str]         # which card fields matched government records
+    has_pin: bool
+    photo: str                  # MOCK face for this card, used by the simulated face check
 
 
 class InstitutionLoginIn(BaseModel):
@@ -113,6 +123,7 @@ class Profile(BaseModel):
     person: Person
     granted: list[str]
     households: int = 0
+    photo: str | None = None    # MOCK record photo (data URI)
     coverage: dict[str, ProgStatus] | None = None
     shocks: list[Shock] | None = None
     referrals: list[Referral] | None = None
@@ -154,6 +165,7 @@ class ScanOut(Sections):
     institution: InstitutionOut
     share: dict
     person: Person
+    photo: str | None = None    # MOCK record photo, to compare with the person present
     coverage: dict[str, ProgStatus] | None = None
     shocks: list[Shock] | None = None
     referrals: list[Referral] | None = None
@@ -173,6 +185,7 @@ class ScanRequestOut(BaseModel):
 
 class ApproveIn(BaseModel):
     approve: bool
+    pin: str | None = None      # required to approve
 
 
 class PendingRequest(BaseModel):

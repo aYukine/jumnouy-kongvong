@@ -34,7 +34,7 @@ p, d = people[pid], docs[pid]
 code = card.encode({"n": d["document_ref"], "en": p["full_name"], "kh": p["full_name_kh"], "dob": p["dob"], "g": p["gender"], "iss": d["issued_date"]})
 
 cit, inst = C(), C()
-cit.call("POST", "/api/auth/citizen", {"card": code})
+cit.call("POST", "/api/auth/citizen", {"card": code, "pin": "246810", "face": "simulated"})
 inst.call("POST", "/api/auth/institution", {"institution_id": "HC-01", "passcode": SEED["HC-01"]["passcode"]})
 st, q1 = cit.call("GET", "/api/me/qr")
 st, q2 = cit.call("GET", "/api/me/qr")
@@ -42,7 +42,7 @@ st, first = inst.call("POST", "/api/scan", {"code": q1["code"]})
 ok = st == 200
 print(("  ok   " if ok else "  FAIL ") + "a live QR scans")
 gid = first["share"]["id"]
-cit.call("POST", f"/api/me/requests/{gid}", {"approve": True})
+cit.call("POST", f"/api/me/requests/{gid}", {"approve": True, "pin": "246810"})
 st, q3 = cit.call("GET", "/api/me/qr")
 other = C()
 other.call("POST", "/api/auth/institution", {"institution_id": "HC-02", "passcode": SEED["HC-02"]["passcode"]})
@@ -56,7 +56,7 @@ with sqlite3.connect(DB) as c:
 r1 = inst.call("POST", "/api/scan", {"code": q2["code"]})
 r2 = inst.call("GET", f"/api/scan/status/{gid}")
 r3 = other.call("GET", f"/api/scan/result/{wid}")
-r4 = cit.call("POST", f"/api/me/requests/{wid}", {"approve": True})
+r4 = cit.call("POST", f"/api/me/requests/{wid}", {"approve": True, "pin": "246810"})
 checks = [("an expired QR cannot be scanned", r1[0] == 404 and r1[1].get("error") == "qr_invalid"),
           ("the visit window ends at its lifeline (status inactive)", r2[0] == 200 and r2[1]["active"] is False),
           ("an unanswered request counts as not approved", r3[0] == 403 and r3[1].get("error") == "not_approved"),

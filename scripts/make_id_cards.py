@@ -20,7 +20,7 @@ import qrcode
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
-from app import camdx, card  # noqa: E402
+from app import camdx, card, face  # noqa: E402
 
 OUT = ROOT / "demo" / "id-cards"
 WORK = ROOT / ".run" / "cards"
@@ -42,7 +42,7 @@ TEMPLATE = """<!doctype html><meta charset="utf-8"><style>
 .foot{{position:absolute;left:30px;bottom:22px;font:600 13px system-ui;color:#5b6b7e;max-width:560px}}
 </style><div class="card"><div class="mark"><span>SAMPLE · SYNTHETIC</span></div>
 <div class="top"><b>ប័ណ្ណអត្តសញ្ញាណគំរូ · SAMPLE ID CARD</b><small>DEMO ONLY</small></div>
-<div class="body"><div class="photo"><svg width="110" height="130" viewBox="0 0 110 130"><circle cx="55" cy="42" r="26" fill="#7fb2ec"/><path d="M8 130c0-30 20-48 47-48s47 18 47 48z" fill="#7fb2ec"/></svg></div>
+<div class="body"><div class="photo"><img src="{face}" width="176" height="212" style="border-radius:14px"></div>
 <div class="info"><div class="kh">{kh}</div><div class="en">{en}</div>
 <div class="grid"><i>ID No.</i><span class="num">{n}</span><i>DOB</i><span>{dob}</span><i>Sex</i><span>{g}</span><i>Issued</i><span>{iss}</span><i>Expires</i><span>{exp}</span></div></div></div>
 <div class="qr"><img src="data:image/png;base64,{qr}"></div>
@@ -56,10 +56,10 @@ def qr_b64(text: str) -> str:
     return base64.b64encode(buf.getvalue()).decode()
 
 
-def render(name: str, fields: dict, shown: dict, payload: str) -> None:
+def render(name: str, fields: dict, shown: dict, payload: str, pid: str) -> None:
     WORK.mkdir(parents=True, exist_ok=True)
     page = WORK / f"{name}.html"
-    page.write_text(TEMPLATE.format(W=W, H=H, qr=qr_b64(payload), **{k: html.escape(str(v)) for k, v in shown.items()}))
+    page.write_text(TEMPLATE.format(W=W, H=H, qr=qr_b64(payload), face=face.data_uri(pid, fields["g"]), **{k: html.escape(str(v)) for k, v in shown.items()}))
     subprocess.run(["chromium", "--headless=new", "--no-sandbox", "--disable-gpu", "--hide-scrollbars", f"--window-size={W},{H}",
                     f"--screenshot={OUT / (name + '.png')}", f"file://{page}"], capture_output=True, timeout=60)
 
@@ -80,7 +80,7 @@ def main() -> None:
         slug = re.sub(r"[^A-Za-z0-9]+", "-", p["full_name"]).strip("-")
         name = f"{pid[-4:]}_{slug}_{outcome}"
         shown = {**f, "exp": exp}
-        jobs.append((name, f, shown, card.encode(f)))
+        jobs.append((name, f, shown, card.encode(f), pid))
         rows.append((pid, p["full_name"], d["document_ref"], outcome, name))
 
     # two deliberate bad cards, built from the first valid person
@@ -89,8 +89,8 @@ def main() -> None:
     fake = dict(f0, dob="1999-09-09")
     good_code = card.encode(f0)
     tampered_code = card.encode(fake).rsplit(".", 1)[0] + "." + good_code.rsplit(".", 1)[1]   # edited data, old signature
-    jobs.append(("X1_tampered_rejected", fake, {**fake, "exp": "—"}, tampered_code))
-    jobs.append(("X2_mismatch_rejected", fake, {**fake, "exp": "—"}, card.encode(fake)))          # signed, but disagrees with MOI
+    jobs.append(("X1_tampered_rejected", fake, {**fake, "exp": "—"}, tampered_code, base[0]))
+    jobs.append(("X2_mismatch_rejected", fake, {**fake, "exp": "—"}, card.encode(fake), base[0]))          # signed, but disagrees with MOI
     rows.append(("—", p0["full_name"] + " (DOB edited)", d0["document_ref"], "tampered", "X1_tampered_rejected"))
     rows.append(("—", p0["full_name"] + " (DOB differs from MOI)", d0["document_ref"], "mismatch", "X2_mismatch_rejected"))
 
@@ -104,7 +104,9 @@ def main() -> None:
     meaning = {"ok": "✅ signs in", "expired": "⛔ refused: ID expired", "lost": "⛔ refused: ID reported lost",
                "tampered": "⛔ refused: signature invalid", "mismatch": "⛔ refused: data ≠ government record"}
     md += [f"| {a} | {b} | {c} | {meaning[d]} | `id-cards/{e}.png` |" for a, b, c, d, e in rows]
-    md += ["", "Signing in needs only the card: its data is read from the QR and matched with the government records (no phone number).", ""]
+    md += ["", "Sign in with the card and a 6-digit PIN. The first sign-in runs a simulated face check, then asks you to choose the PIN.",
+           "The face on each card is a drawn mock-up, the same one institutions see after approval.",
+           "To show the first sign-in again: `docker compose exec -w /app/backend jomnuy python -m app.reset_pin`.", ""]
     (ROOT / "demo" / "README.md").write_text("\n".join(md))
     made = sorted(OUT.glob("*.png"))
     print(f"{len(made)} card images in {OUT}")

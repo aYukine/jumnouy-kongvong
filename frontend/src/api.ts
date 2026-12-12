@@ -12,7 +12,7 @@ export type ItemName = Programme | "shock" | "identity" | "payment";
 export interface Person { id: string; name?: string | null; name_kh?: string | null }
 export interface Institution { id: string; kind: Kind; name_en: string; name_kh: string; ministry: string; area_en?: string; area_kh?: string }
 export interface SessionOut { role?: "citizen" | "institution"; person?: Person; institution?: Institution }
-export interface CardOut { name: string; name_kh: string; number: string; verified: string[] }
+export interface CardOut { name: string; name_kh: string; number: string; verified: string[]; has_pin: boolean; photo: string }
 export interface ProgStatus { status: string; owner: string; valid_until?: string; record?: string; scope?: "household" | "person"; program_record_ref?: string; assessed_on?: string; basis?: string }
 export type Coverage = Partial<Record<Programme, ProgStatus>>;
 export interface Shock { id: string; type: string; date: string; area_id: string; source_ref?: string }
@@ -21,7 +21,7 @@ export interface Identity { person_status?: string | null; docs: { type: string;
 export interface Referral { status: string; priority: string; id?: string; shock_event_id?: string }
 export interface Payment { program: string; status: string; id?: string; amount?: string; currency?: string; payment_ref?: string }
 export interface Profile {
-  person: Person; granted: FieldName[]; households: number; coverage?: Coverage; shocks?: Shock[]; referrals?: Referral[];
+  person: Person; photo?: string; granted: FieldName[]; households: number; coverage?: Coverage; shocks?: Shock[]; referrals?: Referral[];
   area?: Area; identity?: Identity; payments?: Payment[];
 }
 /** Sections beyond coverage/shocks/ID/payments. A citizen gets all of them (/api/me/more); an institution only those its type is approved for. */
@@ -38,7 +38,7 @@ export interface Sections {
 }
 /** What this TYPE of institution is approved to receive; `share.expires_at` is the end of the visit window (the lifeline). */
 export interface ScanOut extends Sections {
-  kind: Kind; institution: Institution; share: { id: string; expires_at: string; items: ItemName[] }; person: Person;
+  kind: Kind; institution: Institution; share: { id: string; expires_at: string; items: ItemName[] }; person: Person; photo?: string;
   coverage?: Coverage; shocks?: Shock[]; referrals?: Referral[]; area?: Area; households?: number;
   identity?: Identity; payments?: Payment[]; score?: number; level?: Level;
 }
@@ -79,7 +79,7 @@ function useAuthMutation<V>(fn: (v: V) => Promise<SessionOut>) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: fn, onSuccess: s => resetTo(qc, s) });
 }
-export const useCitizenLogin = () => useAuthMutation((v: { card: string }) => request<SessionOut>("/api/auth/citizen", v));
+export const useCitizenLogin = () => useAuthMutation((v: { card: string; pin: string; face?: "simulated" }) => request<SessionOut>("/api/auth/citizen", v));
 export const useInstitutionLogin = () => useAuthMutation((v: { institution_id: string; passcode: string }) => request<SessionOut>("/api/auth/institution", v));
 /** Optimistic: the screen signs out immediately; the request finishes in the background (and undoes it if it fails). */
 export function useLogout() {
@@ -104,7 +104,7 @@ export const useRequests = (enabled: boolean) =>
 export function useAnswer() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { id: string; approve: boolean }) => request(`/api/me/requests/${v.id}`, { approve: v.approve }),
+    mutationFn: (v: { id: string; approve: boolean; pin?: string }) => request(`/api/me/requests/${v.id}`, { approve: v.approve, pin: v.pin }),
     onSettled: () => { for (const k of ["requests", "log", "qr"]) qc.invalidateQueries({ queryKey: [k] }); },
   });
 }

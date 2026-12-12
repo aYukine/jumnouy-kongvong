@@ -17,6 +17,8 @@ CREATE INDEX IF NOT EXISTS grants_by_person ON grants(person_id, created_at);
 CREATE TABLE IF NOT EXISTS institutions(
   id TEXT PRIMARY KEY, kind TEXT NOT NULL, ministry TEXT NOT NULL, name_en TEXT NOT NULL, name_kh TEXT NOT NULL,
   area_en TEXT NOT NULL DEFAULT '', area_kh TEXT NOT NULL DEFAULT '', salt BLOB NOT NULL, pass_hash BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS pins(
+  person_id TEXT PRIMARY KEY, salt BLOB NOT NULL, pin_hash BLOB NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS audit(
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, request_id TEXT NOT NULL,
   person_id TEXT NOT NULL, actor TEXT NOT NULL, purpose TEXT NOT NULL,
@@ -84,6 +86,29 @@ def get_institution(inst_id: str) -> dict | None:
 def list_institutions() -> list[dict]:
     with tx() as c:
         return [dict(r) for r in c.execute("SELECT * FROM institutions ORDER BY kind, id")]
+
+
+# ---------------------------------------------------------------- citizen PIN (set at first sign-in)
+def has_pin(person_id: str) -> bool:
+    with tx() as c:
+        return c.execute("SELECT 1 FROM pins WHERE person_id=?", (person_id,)).fetchone() is not None
+
+
+def set_pin(person_id: str, pin: str) -> None:
+    """First PIN only: an existing one is never overwritten."""
+    import os
+    from .security import hash_pass
+    salt = os.urandom(16)
+    with tx() as c:
+        c.execute("INSERT OR IGNORE INTO pins VALUES (?,?,?,?)", (person_id, salt, hash_pass(pin, salt), now_iso()))
+
+
+def check_pin(person_id: str, pin: str) -> bool:
+    import hmac
+    from .security import hash_pass
+    with tx() as c:
+        r = c.execute("SELECT salt, pin_hash FROM pins WHERE person_id=?", (person_id,)).fetchone()
+    return bool(r) and hmac.compare_digest(hash_pass(pin or "", r["salt"]), r["pin_hash"])
 
 
 # ---------------------------------------------------------------- rotating QR: a short-lived token the citizen shows

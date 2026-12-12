@@ -91,3 +91,4 @@ class Throttle:
 
 # failed sign-in / card checks per client per 10 min (dev relaxes it so tests can try many bad cards)
 login_throttle = Throttle(limit=int(os.environ.get("CHHAT_LOGIN_LIMIT", "6")), window=600)
+pin_throttle = Throttle(limit=5, window=600)   # wrong PINs per PERSON, whatever device they come from

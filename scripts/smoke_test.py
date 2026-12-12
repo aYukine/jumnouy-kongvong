@@ -47,6 +47,10 @@ people = {p["id"]: p for p in camdx.list_every("/moi/open-api/v1/people")}
 shocked = sorted({s["person_id"] for s in camdx.list_all("/mosvy/open-api/v1/shock-events")})
 
 
+PIN = "246810"
+FIRST = {"pin": PIN, "face": "simulated"}      # first sign-in: mock face check, then the new PIN
+
+
 def code_for(pid, **over):
     p, d = people[pid], docs[pid]
     f = {"n": d["document_ref"], "en": p["full_name"], "kh": p["full_name_kh"], "dob": p["dob"], "g": p["gender"], "iss": d["issued_date"]}
@@ -74,18 +78,29 @@ for label, c, code in [("expired ID refused", code_for(by_status["EXPIRED"]), "i
     st, b = Client().call("POST", "/api/auth/card", {"card": c})
     check(label, st in (401, 403) and b.get("error") == code, f"{st} {b}")
 
-print("citizen sign-in (ID card alone)")
+print("citizen sign-in (ID card + PIN)")
+st, b = Client().call("POST", "/api/auth/citizen", {"card": code_for(valid)})
+check("the card alone no longer signs in", st == 422, f"{st} {b}")
+st, b = Client().call("POST", "/api/auth/citizen", {"card": code_for(valid), "pin": PIN})
+check("first sign-in needs the face check before a PIN can be set", st == 403 and b.get("error") == "face_required", f"{st} {b}")
+st, b = Client().call("POST", "/api/auth/card", {"card": code_for(valid)})
+check("a new card holder has no PIN yet", b.get("has_pin") is False and b.get("photo", "").startswith("data:image/svg+xml"), str(b)[:120])
 cit = Client()
-st, b = cit.call("POST", "/api/auth/citizen", {"card": code_for(valid)})
+st, b = cit.call("POST", "/api/auth/citizen", {"card": code_for(valid), **FIRST})
 check("a valid card signs in, no phone needed", st == 200 and b.get("role") == "citizen", f"{st} {b}")
 for label, c, code in [("expired card cannot sign in", code_for(by_status["EXPIRED"]), "id_expired"), ("lost card cannot sign in", code_for(by_status["LOST"]), "id_lost"),
                        ("tampered card cannot sign in", code_for(valid, dob="1999-09-09").rsplit(".", 1)[0] + "." + code_for(valid).rsplit(".", 1)[1], "card_invalid"),
                        ("card that disagrees with MOI cannot sign in", code_for(valid, dob="1999-09-09"), "card_mismatch")]:
-    st, b = Client().call("POST", "/api/auth/citizen", {"card": c})
+    st, b = Client().call("POST", "/api/auth/citizen", {"card": c, **FIRST})
     check(label, st in (401, 403) and b.get("error") == code, f"{st} {b}")
-st, b = Client().call("POST", "/api/auth/citizen", {"card": code_for(valid), "phone": "012 345 678"})
+st, b = Client().call("POST", "/api/auth/citizen", {"card": code_for(valid), "pin": PIN, "phone": "012 345 678"})
 check("an extra phone field is simply ignored", st == 200, f"{st} {b}")
+st, b = Client().call("POST", "/api/auth/card", {"card": code_for(valid)})
+check("after that the card is marked as having a PIN", b.get("has_pin") is True)
+st, b = Client().call("POST", "/api/auth/citizen", {"card": code_for(valid), "pin": "000000", "face": "simulated"})
+check("a wrong PIN is refused, and the face step cannot replace it", st == 403 and b.get("error") == "bad_pin", f"{st} {b}")
 st, me = cit.call("GET", "/api/me")
+check("my record shows my own mock photo", me.get("photo", "").startswith("data:image/svg+xml"))
 check("/api/me returns own record (and no recommendations)", st == 200 and me["person"]["id"] == valid and "coverage" in me and "hints" not in me and "score" not in me, str(me)[:120])
 st, more = cit.call("GET", "/api/me/more")
 check("/api/me/more returns my own applications, residence, health record, ...", st == 200 and all(k in more for k in ("applications", "residences", "clinical", "civil", "lostid", "education", "business", "vehicles", "flood")), f"{st} {list(more)}")
@@ -125,7 +140,7 @@ def scan_with(iid):
     st, q = cit.call("GET", "/api/me/qr")
     st, r = inst[iid].call("POST", "/api/scan", {"code": q["code"]})
     if st == 200:
-        cit.call("POST", f"/api/me/requests/{r['share']['id']}", {"approve": True})
+        cit.call("POST", f"/api/me/requests/{r['share']['id']}", {"approve": True, "pin": PIN})
         st, r = inst[iid].call("GET", f"/api/scan/result/{r['share']['id']}")
     return q, st, r
 
@@ -141,14 +156,18 @@ check("reading before an answer is refused", st == 403 and b.get("message") == r
 st, rq = cit.call("GET", "/api/me/requests")
 asked = next((x for x in rq["requests"] if x["id"] == vid), None)
 check("the citizen sees who is asking and for what", bool(asked) and asked["institution"]["id"] == "CM-01" and set(asked["items"]) == {"residence", "civil", "lostid"}, str(rq)[:200])
-nosy = Client(); nosy.call("POST", "/api/auth/citizen", {"card": code_for(valid2)})
-check("another citizen cannot approve it", nosy.call("POST", f"/api/me/requests/{vid}", {"approve": True})[0] == 409)
-check("an institution cannot approve it", inst["CM-01"].call("POST", f"/api/me/requests/{vid}", {"approve": True})[0] == 401)
+nosy = Client(); nosy.call("POST", "/api/auth/citizen", {"card": code_for(valid2), **FIRST})
+st, b = cit.call("POST", f"/api/me/requests/{vid}", {"approve": True})
+check("approving without the PIN is refused", st == 403 and b.get("error") == "bad_pin", f"{st} {b}")
+st, b = cit.call("POST", f"/api/me/requests/{vid}", {"approve": True, "pin": "111111"})
+check("approving with a wrong PIN is refused", st == 403 and b.get("error") == "bad_pin", f"{st} {b}")
+check("another citizen cannot approve it", nosy.call("POST", f"/api/me/requests/{vid}", {"approve": True, "pin": PIN})[0] == 409)
+check("an institution cannot approve it", inst["CM-01"].call("POST", f"/api/me/requests/{vid}", {"approve": True, "pin": PIN})[0] == 401)
 st, _ = cit.call("POST", f"/api/me/requests/{vid}", {"approve": False})
 st2, s = inst["CM-01"].call("GET", f"/api/scan/status/{vid}")
 st3, b = inst["CM-01"].call("GET", f"/api/scan/result/{vid}")
 check("refused: the institution is told the user didn't approve", st == 200 and s["status"] == "denied" and st3 == 403 and b.get("message") == refuse, f"{s} {b}")
-check("refused: it cannot be approved afterwards", cit.call("POST", f"/api/me/requests/{vid}", {"approve": True})[0] == 409)
+check("refused: it cannot be approved afterwards", cit.call("POST", f"/api/me/requests/{vid}", {"approve": True, "pin": PIN})[0] == 409)
 check("refused: the same QR cannot ask again", inst["CM-01"].call("POST", "/api/scan", {"code": q["code"]})[0] == 404)
 st, lg0 = cit.call("GET", "/api/me/log")
 check("refused: the log records it, with nothing read", any(e["institution_id"] == "CM-01" and e["decision"] == "DENIED" and e["calls"] == 0 for e in lg0["entries"]), str(lg0["entries"])[:200])
@@ -178,6 +197,8 @@ check("shocks, referrals and ID documents carry their identifiers and references
 q, st, rg = scan_with("ID-01")
 check("registry: ID documents only (with document numbers and dates)", st == 200 and "identity" in rg and all("document_ref" in d for d in rg["identity"]["docs"]) and not any(k in rg for k in ("coverage", "shocks", "payments", "score")), str(rg)[:200])
 
+
+check("an approved institution gets the record photo to compare with the person present", all(r.get("photo", "").startswith("data:image/svg+xml") for r in (soc, hc, pl, ns, rg)) and soc["photo"] == me["photo"])
 
 print("the new institution types each get their own slice")
 CORE = {"coverage", "shocks", "referrals", "area", "households", "identity", "payments"}
@@ -223,7 +244,7 @@ check("open visits are listed", sum(1 for g in lg["grants"] if g["active"]) >= 5
 allowed_owners = {"HC-01": {"MOI", "MOH", "MOP", "MLVT"}, "ID-01": {"MOI"}, "NS-01": {"MOI", "MLVT"}, "PL-01": {"MOI", "MOP", "MOSVY"}}
 check("a scan's log names only ministries that own what its type received", all(set(e["owners"]) <= allowed_owners[e["institution_id"]] for e in lg["entries"] if e["institution_id"] in allowed_owners and e["decision"] == "ALLOWED"),
       str([(e["institution_id"], e["owners"]) for e in lg["entries"] if e["institution_id"] in allowed_owners]))
-other = Client(); other.call("POST", "/api/auth/citizen", {"card": code_for(valid2)})
+other = Client(); other.call("POST", "/api/auth/citizen", {"card": code_for(valid2), **FIRST})
 other.call("POST", "/api/me/revoke", {})
 st, b = inst["SW-01"].call("GET", f"/api/scan/status/{gid}")
 check("another citizen cannot end my visits", st == 200 and b["active"] is True)
@@ -239,6 +260,12 @@ st, lg = cit.call("GET", "/api/me/log")
 check("no open visits remain", not any(g["active"] for g in lg["grants"]))
 st, _ = cit.call("POST", "/api/auth/logout", {}); st, b = cit.call("GET", "/api/me")
 check("logout ends the session", st == 401)
+
+print("guessing the PIN")
+for _ in range(5):
+    Client().call("POST", "/api/auth/citizen", {"card": code_for(valid2), "pin": "999999"})
+st, b = Client().call("POST", "/api/auth/citizen", {"card": code_for(valid2), "pin": PIN})
+check("five wrong PINs lock the person, even for the right PIN", st == 429 and b.get("error") == "pin_locked", f"{st} {b}")
 
 print(f"\n{'ALL PASSED' if not fails else str(fails) + ' FAILED'}")
 sys.exit(1 if fails else 0)

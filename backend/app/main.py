@@ -14,7 +14,7 @@ from .access import Denied, Session
 from .camdx import UpstreamError
 from .config import settings
 from .institutions import Institution
-from .schemas import (ApproveIn, CardIn, CardOut, InstitutionLoginIn, InstitutionOut, LogOut,
+from .schemas import (ApproveIn, CardIn, CardOut, CitizenIn, InstitutionLoginIn, InstitutionOut, LogOut,
                       MoreOut, OkOut, Profile, QrOut, RequestsOut, ScanIn, ScanOut, ScanRequestOut, ScanStatus, SessionOut)
 from .service import AuthError
 
@@ -108,16 +108,17 @@ def check_card(body: CardIn, request: Request):
     except AuthError:
         security.login_throttle.fail(key)
         raise
-    return {"name": f["en"], "name_kh": f["kh"], "number": "•" * (len(f["n"]) - 2) + f["n"][-2:], "verified": verified}
+    return {"name": f["en"], "name_kh": f["kh"], "number": "•" * (len(f["n"]) - 2) + f["n"][-2:], "verified": verified, "has_pin": db.has_pin(person_id),
+            "photo": service.mock_face(person_id, f["g"])}
 
 
-@api.post("/auth/citizen", response_model=SessionOut, response_model_exclude_none=True, summary="Citizen sign-in: the ID card alone")
-def login_citizen(body: CardIn, request: Request, response: Response):
+@api.post("/auth/citizen", response_model=SessionOut, response_model_exclude_none=True, summary="Citizen sign-in: ID card + PIN (first time: face check, then a new PIN)")
+def login_citizen(body: CitizenIn, request: Request, response: Response):
     key = "login:" + _client_key(request)
     if security.login_throttle.blocked(key):
         raise AuthError("throttled", 429)
     try:
-        person = service.login_citizen(body.card)
+        person = service.login_citizen(body.card, body.pin, body.face)
     except AuthError:
         security.login_throttle.fail(key)
         raise
@@ -208,6 +209,8 @@ def my_requests(pid: str = Depends(citizen_id)):
 
 @api.post("/me/requests/{gid}", response_model=OkOut, summary="Approve or refuse an institution's request to see my data")
 def answer_request(gid: str, body: ApproveIn, pid: str = Depends(citizen_id)):
+    if body.approve:
+        service.require_pin(pid, body.pin)              # a phone left signed in cannot approve on its own
     if not db.decide_grant(gid, pid, body.approve):
         raise AuthError("request_gone", 409)
     return {"ok": True}

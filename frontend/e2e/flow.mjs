@@ -56,6 +56,11 @@ try {
   const vals = await cit.evaluate(() => [...document.querySelectorAll("input[readonly]")].map(i => i.value));
   check("name + ID fields filled from the card; ID masked", vals[0] === "PICH Bopha" && vals[1].includes("•") && !vals[1].includes("DOC-0192"), JSON.stringify(vals));
   check("no phone field on sign-in", !(await cit.$('input[type="tel"]')));
+  check("first time: a face check before any PIN", (await text(cit)).includes("Face check") && !(await cit.$("input.pin")));
+  await click(cit, "button", "Start face check");
+  await cit.waitForSelector(".facebox.checking", { timeout: 3000 }); check("the demo animation plays", !!(await cit.$(".scanline")));
+  await cit.waitForSelector("input.pin", { timeout: 15000 });
+  for (const f of await cit.$$("input.pin")) await f.type("246810");
   await click(cit, "button", "Sign in");
   await cit.waitForSelector(".tabs, .dock", { timeout: 15000 });
   await cit.evaluate(() => fetch("/api/me/revoke", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }));   // known starting state: no open visits
@@ -88,10 +93,11 @@ try {
   check("the institution waits: no data before approval", !(await text(sw)).includes("PICH"));
   await waitText(cit, "wants to see your data");
   check("the citizen is asked, with the items listed", await text(cit).then(x => ["Social Affairs Office", "IDPoor", "Don't approve"].every(w => x.includes(w))));
-  await click(cit, "button", "Approve");
+  await cit.type(".sheet.ask input.pin", "246810"); await clickExact(cit, "button", "Approve");
   if (!(await scanResult(sw, "PICH Bopha", "after approval the result opens"))) throw new Error("scan failed");
   const r1 = await text(sw);
   check("shows all four programmes, shocks, ID and payments", ["IDPoor", "HEF", "NSSF", "Family Package", "Shocks", "National ID", "Payment"].every(x => r1.includes(x)), r1.slice(0, 300));
+  check("shows the record photo to compare with the person", !!(await sw.$(".idface img")));
   check("also shows the priority score", !!(await sw.$(".score")));
   check("a countdown to the end of the visit is shown", /\b\d\d:\d\d\b/.test(r1));
   check("result is not stored (nothing in local/session storage)", await sw.evaluate(() => !JSON.stringify({ ...localStorage, ...sessionStorage }).includes("PICH")));
@@ -118,7 +124,7 @@ try {
   await waitText(hc, "didn't approve");
   check("refused: the institution is told so and sees no data", !(await text(hc)).includes("PICH"));
   await go(cit, "/"); await snap();
-  await scan(hc); await waitText(cit, "wants to see your data"); await click(cit, "button", "Approve");
+  await scan(hc); await waitText(cit, "wants to see your data"); await cit.type(".sheet.ask input.pin", "246810"); await clickExact(cit, "button", "Approve");
   await scanResult(hc, "PICH Bopha", "health centre scans a fresh QR");
   const r2 = await text(hc);
   check("shows HEF + IDPoor + NSSF", r2.includes("HEF") && r2.includes("IDPoor") && r2.includes("NSSF"), r2.slice(0, 200));

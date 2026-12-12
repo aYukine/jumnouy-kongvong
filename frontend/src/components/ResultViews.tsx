@@ -38,6 +38,12 @@ export function ResultView({ r }: { r: ScanOut }) {
     <div className="stack">
       <div className="card stack">
         <PersonRow person={r.person} right={<Pill icon="clock" tone="brand">{fmtLeft(left)}</Pill>} />
+        {r.photo && (
+          <figure className="idface">
+            <img src={r.photo} alt={t("photo.alt")} />
+            <figcaption><strong>{t("photo.check")}</strong><Pill icon="warn" tone="amber">{t("photo.mock")}</Pill></figcaption>
+          </figure>
+        )}
         <div className="qr-timer" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, (left / total) * 100))}%` }} /></div>
         <div className="row wrap tight">
           <Pill icon="shield" tone="grey">{`${r.institution.ministry} · ${t(`kind.${r.kind}`)}`}</Pill>
