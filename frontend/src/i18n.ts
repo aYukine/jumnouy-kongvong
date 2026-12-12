@@ -146,6 +146,7 @@ const km = {
   // institution home / scanner / result
   "scan.open": "បើកម៉ាស៊ីនស្កេន", "scan.open.line": "ស្កេន QR របស់ប្រជាជន", "scan.title": "ស្កេន",
   "scan.hint": "ដាក់កូដក្នុងស៊ុម", "scan.image": "រូបភាព", "scan.nocam": "មិនអាចបើកកាមេរ៉ា", "scan.noqr": "រកមិនឃើញកូដ", "scan.reading": "កំពុងអាន",
+  "cam.open": "បើកកាមេរ៉ា", "cam.https": "សូមបើកទំព័រនេះតាម https://", "cam.browser": "កម្មវិធីរុករកនេះប្រើកាមេរ៉ាមិនបាន សូមបើកក្នុង Safari", "cam.blocked": "កាមេរ៉ាត្រូវបានបិទ សូមអនុញ្ញាតក្នុងការកំណត់",
   "res.next": "ស្កេនបន្ត", "res.until": "ដល់ {t}",
   "res.why": "ទិន្នន័យនេះនៅក្នុងអង្គចងចាំតែប៉ុណ្ណោះ ហើយត្រូវលុបនៅពេលអ្នកបិទ ឬផុតពេលចូលមើល។ ប្រជាជនឃើញការស្កេននេះក្នុងកំណត់ត្រារបស់គាត់។",
   households: "គ្រួសារ", referrals: "បញ្ជូនបន្ត", payments: "ការបង់ប្រាក់", payment: "ការបង់ប្រាក់",
@@ -335,6 +336,7 @@ const en: Record<Key, string> = {
 
   "scan.open": "Open scanner", "scan.open.line": "Scan a citizen's QR", "scan.title": "Scan",
   "scan.hint": "Put the code in the frame", "scan.image": "Image", "scan.nocam": "Camera unavailable", "scan.noqr": "No code found", "scan.reading": "Reading",
+  "cam.open": "Open camera", "cam.https": "Open this page with https://", "cam.browser": "This browser cannot use the camera. Open the page in Safari", "cam.blocked": "Camera blocked. Allow it for this site in Settings",
   "res.next": "Scan next", "res.until": "until {t}",
   "res.why": "This data is held in memory only and is dropped when you close it or the access window ends. The citizen sees this scan in their log.",
   households: "Households", referrals: "Referrals", payments: "Payments", payment: "Payment",
