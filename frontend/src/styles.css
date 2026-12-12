@@ -54,11 +54,12 @@ h1, h2, h3, p { margin: 0; }
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top));
 }
-.brand { display: flex; align-items: center; gap: 8px; text-decoration: none; color: inherit; min-width: 0; }
+.brand { display: flex; align-items: center; gap: 8px; text-decoration: none; color: inherit; min-width: 0; flex: 0 1 auto; }
+.brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brand img { border-radius: 10px; display: block; }
 .brand-name { font-weight: 800; font-size: 20px; letter-spacing: .2px; }
 
-/* toolbar: install / language / light-dark / palette. Top-right on desktop, bottom dock on phones. */
+/* toolbar: install / language / light-dark / palette. Always in the top bar. */
 .toolbar { display: flex; align-items: center; gap: 4px; }
 .ibtn { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: var(--surface); flex: none; }
 .ibtn:active { background: var(--surface-2); }
@@ -79,10 +80,9 @@ h1, h2, h3, p { margin: 0; }
 .tab.active { background: var(--brand-soft); color: var(--ink); }
 .tab.active .ic { color: var(--brand); }
 
-/* bottom dock: toolbar row over the tab bar, thumb-reachable */
+/* bottom dock: the tab bar, thumb-reachable (phones + installed app) */
 .dock { background: var(--bg); border-top: 1px solid var(--line); padding-bottom: max(6px, env(safe-area-inset-bottom)); }
-.dock .toolbar { padding: 8px 12px 2px; }
-.dock .tabs { padding: 4px 8px 0; }
+.dock .tabs { padding: 6px 8px 0; }
 
 main { overflow-y: auto; overflow-x: hidden; padding: 4px 12px 20px; min-height: 0; outline: none; }
 .page { animation: page-in .24s ease-out both; }
@@ -153,8 +153,8 @@ main { overflow-y: auto; overflow-x: hidden; padding: 4px 12px 20px; min-height:
 
 /* scrollable boxes (scroll inside, never sideways on the page) */
 .pick { border: 1.5px solid var(--line); border-radius: var(--r); overflow: hidden; display: flex; flex-direction: column; background: var(--bg); }
-.pick input { height: var(--tap); border: 0; border-bottom: 1.5px solid var(--line); padding: 0 14px; background: transparent; outline: none; }
-.pick-list { max-height: 48vh; overflow-y: auto; }
+.pick input { flex: none; height: var(--tap); border: 0; border-bottom: 1.5px solid var(--line); padding: 0 14px; background: transparent; outline: none; }
+.pick-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .pick-row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 12px; min-height: 56px; text-align: left; }
 .pick-row + .pick-row { border-top: 1px solid var(--line); }
 .pick-row:active { background: var(--surface); }
@@ -196,17 +196,17 @@ main { overflow-y: auto; overflow-x: hidden; padding: 4px 12px 20px; min-height:
 .scene { flex: 1 1 0; min-height: 90px; border-radius: var(--r); overflow: hidden; background: var(--brand-soft); display: flex; }
 .scene svg { width: 100%; height: 100%; display: block; overflow: visible; }
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: none; }
-.tile { position: relative; height: clamp(84px, 14dvh, 128px); border-radius: 20px; color: var(--ink); transition: transform .15s ease;
+.tile { position: relative; overflow: hidden; height: clamp(96px, 16dvh, 132px); border-radius: 20px; --c: var(--brand); color: var(--ink); transition: transform .15s ease;
   animation: rise .55s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 80ms + 120ms); }
-.tile-main { position: absolute; inset: 0; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; text-align: left; text-decoration: none; color: inherit; border-radius: inherit; }
+.tile-main { position: absolute; inset: 0; padding: 12px; display: flex; flex-direction: column; justify-content: flex-end; z-index: 1; text-align: left; text-decoration: none; color: inherit; border-radius: inherit; }
 .tile:active { transform: scale(.97); }
 .tile .ti { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: var(--bg); }
-.tile .tl { font-weight: 800; font-size: 19px; line-height: 1.4; }
+.tile .tl { font-weight: 800; font-size: 20px; line-height: 1.4; max-width: 62%; }
 .tile .bang { position: absolute; top: 10px; right: 10px; background: var(--bg); z-index: 1; }
-.tile.t-family { background: var(--brand-soft); } .tile.t-family .ti { color: var(--brand); }
-.tile.t-clinic { background: var(--teal-soft); }  .tile.t-clinic .ti { color: var(--teal); }
-.tile.t-cases  { background: var(--amber-soft); } .tile.t-cases .ti { color: var(--amber); }
-.tile.t-log    { background: var(--surface-2); }  .tile.t-log .ti { color: var(--ink); }
+.tile.t-family { background: var(--brand-soft); --c: var(--brand); }
+.tile.t-clinic { background: var(--teal-soft); --c: var(--teal); }
+.tile.t-cases  { background: var(--amber-soft); --c: var(--amber); }
+.tile.t-log    { background: var(--surface-2); --c: var(--ink-2); }
 
 /* scene colours from tokens */
 .s-sky { fill: var(--brand-soft); } .s-sun { fill: var(--amber); } .s-cloud { fill: var(--bg); }
@@ -267,13 +267,49 @@ main { overflow-y: auto; overflow-x: hidden; padding: 4px 12px 20px; min-height:
 /* ============ wide screens: same layout, more room ============ */
 @media (min-width: 720px) {
   main { padding: 8px 24px 28px; }
-  .top { padding: 12px 24px; } .tabs { padding: 0 24px; } .dock .toolbar { padding: 8px 24px 2px; }
+  .top { padding: 12px 24px; } .tabs { padding: 0 24px; }
   .tabs-top .tab { flex-direction: row; gap: 8px; height: var(--tap); font-size: 15px; }
   .tabs-top .tab { flex-direction: row; gap: 8px; height: var(--tap); font-size: 15px; }
   .progs { grid-template-columns: repeat(4, 1fr); }
   .tiles { grid-template-columns: repeat(4, 1fr); }
-  .tile { height: clamp(110px, 18dvh, 150px); }
+  .tile { height: clamp(120px, 20dvh, 160px); }
   .sheet-wrap { align-items: center; } .sheet { border-radius: 24px; max-width: 520px; }
   .kpis { max-width: 520px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+
+/* ============ home tile art ============ */
+.tile-art { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ta { fill: var(--c); }
+.ta-stroke { fill: none; stroke: var(--c); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+.ta-blob { opacity: .16; }
+.ta-b1 { animation: blob-a 9s ease-in-out infinite alternate; }
+.ta-b2 { opacity: .1; animation: blob-b 11s ease-in-out infinite alternate; }
+.ta-bob   { animation: bob 1.9s ease-in-out infinite alternate; }
+.ta-sway  { transform-origin: 146px 48px; animation: sway 4s ease-in-out infinite alternate; }
+.ta-twinkle > * { animation: twinkle 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.ta-ring  { fill: none; stroke: var(--c); stroke-width: 2.5; transform-origin: 150px 54px; animation: ring 2.4s ease-out infinite; opacity: 0; }
+.ta-beat  { transform-origin: 150px 54px; animation: beat 1.6s ease-in-out infinite; }
+.ta-ecg   { fill: none; stroke: var(--c); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; animation: draw 2.4s linear infinite; }
+.ta-card  { fill: var(--bg); opacity: .9; }
+.ta-dot   { fill: none; stroke: var(--c); stroke-width: 2.5; }
+.ta-tick  { fill: none; stroke: var(--c); stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; animation: tick 3.2s ease-in-out infinite; }
+.ta-line  { fill: var(--c); opacity: .28; }
+.ta-eye   { fill: var(--bg); stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
+.ta-iris  { fill: var(--ink); } .ta-pupil { fill: var(--bg); } .ta-glint { fill: var(--bg); opacity: .8; }
+.ta-blink { transform-origin: 150px 58px; animation: blink 5s ease-in-out infinite; }
+.ta-look  { animation: look 5s ease-in-out infinite; }
+@keyframes blob-a { to { transform: translate(-14px, 12px) scale(1.12); } }
+@keyframes blob-b { to { transform: translate(16px, -10px) scale(1.15); } }
+@keyframes twinkle { 0%, 100% { opacity: .25; transform: scale(.7); } 50% { opacity: 1; transform: scale(1.15); } }
+@keyframes ring { 0% { transform: scale(1); opacity: .55; } 100% { transform: scale(2.4); opacity: 0; } }
+@keyframes draw { 0% { stroke-dashoffset: 100; opacity: 1; } 60% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes tick { 0%, 8% { stroke-dashoffset: 100; } 30%, 80% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 100; } }
+@keyframes blink { 0%, 90%, 100% { transform: scaleY(1); } 94% { transform: scaleY(.08); } }
+@keyframes look { 0%, 20% { transform: translateX(0); } 35%, 55% { transform: translateX(-11px); } 70%, 85% { transform: translateX(11px); } 100% { transform: translateX(0); } }
+
+/* a page whose main box should stretch to the bottom bar (e.g. the sign-in list) */
+.page:has(> .fill) { height: 100%; }
+.fill { height: 100%; display: flex; flex-direction: column; min-height: 0; }
+.fill > .stack { flex: 1 1 auto; min-height: 0; }
+.fill .pick { flex: 1 1 auto; min-height: 0; }

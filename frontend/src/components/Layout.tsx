@@ -33,12 +33,12 @@ function PaletteSheet() {
   );
 }
 
-/** Install, language, light/dark, palette. Top-right on desktop, in the bottom dock on phones. */
-function Toolbar({ dock }: { dock?: boolean }) {
+/** Install, language, light/dark, palette. Always in the top bar. */
+function Toolbar() {
   const { t, lang, toggleLang, theme, toggleTheme, appMode, install } = useSettings();
   const { open } = useSheet();
   return (
-    <div className={`toolbar ${dock ? "dock-bar" : ""}`}>
+    <div className="toolbar">
       {!appMode && (
         <button className="btn-install" onClick={async () => {
           if ((await install()) === "manual") open(<><h2>{t("install")}</h2><p>{t("install.manual")}</p></>);
@@ -59,11 +59,11 @@ export default function Layout() {
     <div id="app" className={bottom ? "layout-bottom" : "layout-top"}>
       <header className="top">
         <Link className="brand" to="/" aria-label="ឆ័ត្រ"><img src="/icons/logo.svg" alt="" width="36" height="36" /><span className="brand-name">ឆ័ត្រ</span></Link>
-        {!bottom && <Toolbar />}
+        <Toolbar />
       </header>
       {!bottom && <Tabs className="tabs-top" />}
       <main id="view"><div className="page" key={pathname}><Outlet /></div></main>
-      {bottom && <div className="dock"><Toolbar dock /><Tabs /></div>}
+      {bottom && <div className="dock"><Tabs /></div>}
     </div>
   );
 }

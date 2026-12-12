@@ -14,7 +14,7 @@ export function PickerView({ kind, title, line, onPick }: { kind: "family" | "cl
   const needle = q.trim().toLowerCase();
   const rows = (dir.data ?? []).filter(p => !needle || `${p.name} ${p.name_kh ?? ""} ${p.id}`.toLowerCase().includes(needle));
   return (
-    <>
+    <div className="fill">
       <Head title={title} line={line} />
       <div className="stack">
         <div className="row"><Icon n="shield" className="lg" /><strong className="grow ell">{kind === "clinic" ? t("patient") : t("signin")}</strong><Bang hint="signin.why" /></div>
@@ -31,6 +31,6 @@ export function PickerView({ kind, title, line, onPick }: { kind: "family" | "cl
           </div>
         </div>
       </div>
-    </>
+    </div>
   );
 }
