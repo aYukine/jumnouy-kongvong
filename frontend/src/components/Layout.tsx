@@ -57,7 +57,7 @@ function Toolbar({ signedIn }: { signedIn: boolean }) {
 }
 
 export default function Layout() {
-  const { bottom } = useSettings();
+  const { bottom, t } = useSettings();
   const { pathname } = useLocation();
   const session = useSession();
   const role = session.data?.role;
@@ -65,7 +65,7 @@ export default function Layout() {
   return (
     <div id="app" className={bottom ? "layout-bottom" : "layout-top"}>
       <header className="top">
-        <Link className="brand" to="/" aria-label="JUMNOUY"><img src="/icons/logo.png" alt="" width="36" height="36" /></Link>
+        <Link className="brand" to="/" ><img src="/icons/logo.png" alt="" width="46" height="46" /><span className="brand-name">{t("app.name")}</span></Link>
         <Toolbar signedIn={!!role} />
       </header>
       {!bottom && tabs && <Tabs className="tabs-top" />}

@@ -209,12 +209,6 @@ main { grid-row: 3; overflow-y: auto; overflow-x: hidden; padding: 4px 12px 20px
 .tiles.two .tile { height: clamp(120px, 20dvh, 170px); }
 
 /* scene colours from tokens */
-.s-sky { fill: var(--brand-soft); } .s-sun { fill: var(--amber); } .s-cloud { fill: var(--bg); }
-.s-hill { fill: var(--teal-soft); } .s-hill2 { fill: var(--teal); opacity: .35; }
-.s-water { fill: var(--brand); opacity: .55; } .s-water2 { fill: var(--brand); opacity: .9; }
-.s-wall { fill: var(--bg); } .s-roof { fill: var(--amber); } .s-ink { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.s-can { fill: var(--brand); } .s-rain { stroke: var(--brand); stroke-width: 3; stroke-linecap: round; opacity: .8; }
-.s-cross { fill: var(--teal); }
 
 /* ============ sheet, toast ============ */
 .sheet-wrap { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
@@ -240,7 +234,6 @@ main { grid-row: 3; overflow-y: auto; overflow-x: hidden; padding: 4px 12px 20px
 .row.tight { gap: 6px; margin-top: 2px; }
 .prog.banner { min-height: 0; flex-direction: row; align-items: center; gap: 14px; padding: 16px; }
 .prog.banner .big { width: 64px; height: 64px; }
-.s-glow { fill: var(--amber); }
 
 /* ============ motion (home scene + entrances). All off under prefers-reduced-motion ============ */
 @keyframes page-in { from { opacity: 0; transform: translateY(6px); } }
@@ -253,15 +246,6 @@ main { grid-row: 3; overflow-y: auto; overflow-x: hidden; padding: 4px 12px 20px
 @keyframes sway    { from { transform: rotate(-2.5deg); } to { transform: rotate(2.5deg); } }
 @keyframes bob     { from { transform: translateY(0); } to { transform: translateY(2.5px); } }
 @keyframes beat    { 50% { transform: scale(1.14); } }
-.sc-wave1    { animation: wave 6s linear infinite; }
-.sc-wave2    { animation: wave 9s linear infinite reverse; }
-.sc-sun      { transform-origin: 190px 26px; animation: pulse 4s ease-in-out infinite; }
-.sc-glow     { transform-origin: 190px 26px; opacity: .25; animation: glow 4s ease-in-out infinite; }
-.sc-cloud1   { animation: drift 10s ease-in-out infinite alternate; }
-.sc-cloud2   { animation: drift 13s ease-in-out infinite alternate-reverse; }
-.sc-house    { animation: bob 3.2s ease-in-out infinite alternate; }
-.sc-beat     { transform-origin: 59px 131px; animation: beat 2.4s ease-in-out infinite; }
-.sc-drop     { animation: drop 1.6s linear infinite; }
 
 /* ============ wide screens: same layout, more room ============ */
 @media (min-width: 720px) {
@@ -312,9 +296,6 @@ main { grid-row: 3; overflow-y: auto; overflow-x: hidden; padding: 4px 12px 20px
 .fill .pick { flex: 1 1 auto; min-height: 0; }
 
 /* ============ v3: heart-in-hands scene, sign-in, scanner, QR, institution home ============ */
-.s-heart { fill: var(--teal); }
-.sc-hands { animation: bob 3s ease-in-out infinite alternate; }
-.sc-heart { transform-box: fill-box; transform-origin: center; animation: beat 1.6s ease-in-out infinite; }
 .ta-heart { transform-box: fill-box; transform-origin: center; animation: beat 1.4s ease-in-out infinite; }
 .ta-corners { transform-origin: 150px 62px; animation: pulse 2.4s ease-in-out infinite; }
 .ta-corners .ta-stroke { stroke-width: 5; }
@@ -373,14 +354,9 @@ main { grid-row: 3; overflow-y: auto; overflow-x: hidden; padding: 4px 12px 20px
 
 /* ============ v4: motion that means "help": flow, lift, hand-over ============ */
 /* home scene */
-.s-track { stroke: var(--brand); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 2 7; opacity: .7; animation: dash 1.3s linear infinite; }
 @keyframes dash { to { stroke-dashoffset: -9; } }
-.s-pkt { fill: var(--teal); stroke: var(--bg); stroke-width: 1; paint-order: stroke; transform-origin: 0 0; scale: 1.7; offset-rotate: 0deg; opacity: 0; animation: pkt 3.2s ease-in-out infinite; }
 @keyframes pkt { 0% { offset-distance: 0%; opacity: 0; } 12% { opacity: 1; } 85% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
-.s-brand { fill: var(--brand); } .s-coin { fill: var(--bg); } .s-roof.s-ink { stroke-linejoin: round; }
-.sc-lift { animation: lift 4.5s ease-in-out infinite alternate; }
 @keyframes lift { from { transform: translateY(2px); } to { transform: translateY(-4px); } }
-.sc-recv { animation: recv 3.2s ease-in-out infinite; }
 @keyframes recv { 0%, 70%, 100% { filter: none; } 85% { filter: brightness(1.12); } }
 /* tiles */
 .ta-bowl { fill: var(--c); opacity: .9; }
@@ -456,3 +432,39 @@ img.avatar { object-fit: cover; }
 .idface figcaption { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .input input.pin { letter-spacing: .5em; text-align: center; font-size: 22px; }
 @media (prefers-reduced-motion: reduce) { .facebox *, .facebox { animation: none !important; } }
+
+/* narrow phones: the name stays whole next to the logo, so the header buttons slim down */
+@media (max-width: 519px) {
+  .toolbar .btn-install { width: 40px; padding: 0; justify-content: center; }
+  .toolbar .btn-install span { display: none; }
+}
+@media (max-width: 399px) {
+  .brand { gap: 6px; }
+  .brand img { width: 42px; height: 42px; }
+  .brand-name { font-size: 17px; }
+  .toolbar { gap: 2px; }
+  .ibtn, .toolbar .btn-install, .toolbar.compact .btn-install { width: 36px; height: 40px; }
+}
+
+/* home drawing: records -> your approval -> the institution. One 4.5 s cycle. */
+.hv-grid { stroke: var(--brand); stroke-width: 1; opacity: .16; fill: none; }
+.hv-line { stroke: var(--brand); stroke-width: 2; stroke-linecap: round; opacity: .45; }
+.hv-shadow { fill: var(--brand); opacity: .18; }
+.hv-tile { fill: var(--bg); stroke: var(--line); stroke-width: 1; }
+.hv-icon { fill: none; stroke: var(--ink-2); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.hv-mark { fill: var(--brand); stroke: var(--bg); stroke-width: 2; }
+.hv-onmark { stroke: var(--brand-ink); stroke-width: 1.8; }
+.hv-band { fill: var(--brand-soft); } .hv-face { fill: var(--brand); }
+.hv-text { fill: none; stroke: var(--surface-2); stroke-width: 6; stroke-linecap: round; }
+.hv-stop1 { stop-color: var(--brand); } .hv-stop2 { stop-color: color-mix(in srgb, var(--brand) 55%, #123a8c); }
+.hv-shieldbg { stroke: var(--bg); stroke-width: 4; stroke-linejoin: round; }
+.hv-tick { fill: none; stroke: #fff; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; animation: hv-tick 4.5s ease-in-out infinite; }
+.hv-ring { fill: none; stroke: var(--teal); stroke-width: 3; opacity: 0; animation: hv-ring 4.5s ease-out infinite; }
+.hv-in, .hv-out { offset-distance: 0%; opacity: 0; }
+.hv-in { fill: var(--brand); animation: hv-in 4.5s ease-in-out infinite both; }
+.hv-out { fill: var(--teal); animation: hv-out 4.5s ease-in-out infinite both; }
+@keyframes hv-in { 0% { offset-distance: 0%; opacity: 0; } 6% { opacity: 1; } 34% { offset-distance: 100%; opacity: 1; } 38%, 100% { offset-distance: 100%; opacity: 0; } }
+@keyframes hv-out { 0%, 58% { offset-distance: 0%; opacity: 0; } 62% { opacity: 1; } 88% { offset-distance: 100%; opacity: 1; } 93%, 100% { offset-distance: 100%; opacity: 0; } }
+@keyframes hv-tick { 0%, 38% { stroke-dashoffset: 100; } 52%, 94% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 100; } }
+@keyframes hv-ring { 0%, 48% { r: 24px; opacity: 0; } 52% { opacity: .8; } 70%, 100% { r: 44px; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hv-tick { stroke-dashoffset: 0; } }

@@ -11,7 +11,6 @@ export default function Gateway() {
   const t = useT();
   return (
     <div className="home">
-      <div className="page-head"><h1>{t("app.name")}</h1><p className="line">{t("tagline")}</p></div>
       <div className="scene"><Scene /></div>
       <div className="tiles two">
         {TILES.map(([kind, to], i) => (
