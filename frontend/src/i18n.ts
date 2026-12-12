@@ -1,7 +1,7 @@
 // Khmer is the default. Khmer strings are short, natural drafts — NOT word-for-word
 // translations — and must be reviewed by a native speaker before any real use.
-window.I18N = {
-  km: {
+// English must define exactly the same keys as Khmer (enforced by the type below).
+const km = {
     tagline: "ជំនួយទាន់ពេលសម្រាប់គ្រួសារ",
     install: "ដំឡើង", close: "បិទ", back: "ត្រឡប់", loading: "កំពុងផ្ទុក", retry: "សាកម្ដងទៀត",
     error: "មានបញ្ហា", none: "គ្មានទិន្នន័យ", search: "ស្វែងរក", official: "ផ្លូវការ", suggestion: "ការណែនាំ",
@@ -49,8 +49,10 @@ window.I18N = {
     "install.manual": "បើកម៉ឺនុយកម្មវិធីរុករក រួចជ្រើស «ដំឡើង» ឬ «បន្ថែមទៅអេក្រង់ដើម»។ នៅលើ iPhone ចុចប៊ូតុងចែករំលែក។",
     "install.done": "បានដំឡើងរួច",
     step: "ជំហាន", ministry: "ក្រសួង",
-  },
-  en: {
+  } as const;
+
+export type Key = keyof typeof km;
+const en: Record<Key, string> = {
     tagline: "Timely help for families",
     install: "Install", close: "Close", back: "Back", loading: "Loading", retry: "Retry",
     error: "Error", none: "No data", search: "Search", official: "Official", suggestion: "Suggestion",
@@ -98,5 +100,7 @@ window.I18N = {
     "install.manual": "Open the browser menu and choose “Install” or “Add to Home Screen”. On iPhone, tap Share.",
     "install.done": "Installed",
     step: "Step", ministry: "Ministry",
-  },
-};
+  };
+
+export const dict = { km: km as Record<Key, string>, en };
+export type Lang = keyof typeof dict;

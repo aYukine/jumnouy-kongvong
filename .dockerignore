@@ -1,0 +1,14 @@
+# never ship secrets, local state or build leftovers into the image
+.env
+*.env
+.git
+.gitignore
+data
+.run
+.venv
+**/__pycache__
+**/node_modules
+frontend/dist
+docs
+scripts
+*.md

@@ -8,10 +8,8 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/logo.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<link rel="stylesheet" href="/app.css">
 </head>
 <body>
-
 <!-- icon sprite: 24px stroke icons, colour = currentColor -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-family" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17.5" cy="9.5" r="2.4"/><path d="M17 14.2c2.4.3 4 2.2 4 4.8"/></symbol>
@@ -44,37 +42,7 @@
   <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3.500a6 6 0 0 0-3.500 10.900c.6.500 1 1.200 1 2V17h5v-.6c0-.8.400-1.500 1-2A6 6 0 0 0 12 3.500z"/></symbol>
   <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 15.500H3z"/><path d="M12 10v4M12 16.800v.2"/></symbol>
 </svg>
-
-<div id="app">
-  <header class="top">
-    <a class="brand" href="#/home" aria-label="ឆ័ត្រ">
-      <img src="/icons/logo.svg" alt="" width="36" height="36">
-      <span class="brand-name">ឆ័ត្រ</span>
-    </a>
-    <div class="top-actions">
-      <button class="btn-install" id="btnInstall" hidden><svg class="ic"><use href="#i-install"/></svg><span data-i="install"></span></button>
-      <button class="ibtn" id="btnLang" aria-label="language"><span id="langTxt">EN</span></button>
-      <button class="ibtn" id="btnTheme" aria-label="theme"><svg class="ic"><use id="themeUse" href="#i-moon"/></svg></button>
-      <button class="ibtn" id="btnPalette" aria-label="palette"><svg class="ic"><use href="#i-palette"/></svg></button>
-    </div>
-  </header>
-
-  <nav class="tabs tabs-top" id="tabsTop" aria-label="main"></nav>
-  <main id="view" tabindex="-1"></main>
-  <nav class="tabs tabs-bottom" id="tabsBottom" aria-label="main"></nav>
-</div>
-
-<div id="sheetWrap" class="sheet-wrap" hidden>
-  <div class="sheet-back" data-close></div>
-  <section class="sheet" role="dialog" aria-modal="true">
-    <div class="sheet-grip"></div>
-    <div id="sheetBody"></div>
-    <button class="btn btn-ghost sheet-close" data-close><span data-i="close"></span></button>
-  </section>
-</div>
-<div id="toast" class="toast" hidden></div>
-
-<script src="/i18n.js"></script>
-<script src="/app.js"></script>
+<div id="root"></div>
+<script type="module" src="/src/main.tsx"></script>
 </body>
 </html>
