@@ -1,8 +1,8 @@
 """Institutions are SEED DATA (backend/seed/institutions.json), loaded into the database at startup.
 
-Each institute has its own code + passcode. The kind is only a label for the UI: what an institution can
-see is decided by the CITIZEN, per QR (see the shares table). Real deployments would use CamDX-issued
-credentials instead of seeded passcodes.
+Each institute has its own code + passcode. Its TYPE (kind) decides which items it can ever receive and which
+screen it gets; the citizen can only narrow that further (items they untick) for a given QR. Real deployments
+would use CamDX-issued credentials instead of seeded passcodes.
 """
 import hmac
 import json
@@ -13,7 +13,23 @@ from pathlib import Path
 from . import db, security
 
 SEED = Path(os.environ.get("CHHAT_INSTITUTIONS_SEED") or Path(__file__).resolve().parents[1] / "seed" / "institutions.json")
-LABELS = {"clinic", "social", "planning", "nssf", "identity"}
+# kind -> the items that type of institution may receive (never more, whatever the QR says)
+KIND_ITEMS = {
+    "clinic":   ("HEF", "IDPOOR"),
+    "social":   ("IDPOOR", "HEF", "NSSF", "FAMILY_PACKAGE", "shock", "identity", "payment"),
+    "planning": ("IDPOOR", "shock"),
+    "nssf":     ("NSSF", "payment"),
+    "identity": ("identity",),
+}
+# suggestions each kind may see (None = all). They are computed only from the items actually shown.
+KIND_HINTS = {
+    "clinic": {"hef_link"},
+    "social": None,
+    "planning": {"idpoor_review", "idpoor_followup", "delivery_gap"},
+    "nssf": {"nssf_gap"},
+    "identity": {"id_fix"},
+}
+LABELS = set(KIND_ITEMS)
 
 
 @dataclass(frozen=True)

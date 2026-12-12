@@ -42,11 +42,11 @@ A family hit by a shock should see where to go in one glance. Every rule below s
 - Every access is logged and visible to the citizen.
 - We store consent and the access log only. Ministry data is fetched, shown and dropped.
 
-## 7. Two sides, one portal — the citizen decides
-- **Citizen** signs in by scanning their ID card (checked against government records), then sees **only their own record**.
-- **The citizen picks what to show** (IDPoor, HEF, NSSF, Family Package, shocks, ID, payments; nothing is pre-ticked), picks a lifespan (5 min / 15 min / 1 h), and gets **a QR for exactly that**.
-- **Institution** (seeded accounts) signs in and sees a home with **one button: scan**. It receives only the items in that QR, **only while the QR is alive**; its screen wipes itself at the lifeline or the moment the citizen ends the QR. The first institution to scan a QR owns it.
-- No list of people exists anywhere in the client, and institutions get no suggestions or scores: those could reveal things the citizen did not share. The citizen sees every scan.
+## 7. Two sides, one portal
+- **Citizen** signs in by scanning their ID card (checked against government records), then sees **only their own record**. Their home is a **rotating QR** (a new code every ~25 s). The citizen makes no data choices.
+- **Government approval decides what each type of institution receives** (health centre: HEF + IDPoor; social office: everything incl. score; planning: IDPoor + shocks; NSSF: NSSF + payments; registry: ID only).
+- **Institution** (seeded accounts) signs in and sees a home with **one button: scan**. It gets its type's slice for a short visit; its screen wipes itself at the end of the visit or the moment the citizen ends it. The first institution to scan a code owns it.
+- No list of people exists anywhere in the client. Suggestions are built only from what an institution is approved to see. The citizen sees every scan.
 - Motion tells the story of help: hearts flow from institutions to a family, hands lift and hold, a scan hands help on.
 
 ## 8. Checks before calling a screen done

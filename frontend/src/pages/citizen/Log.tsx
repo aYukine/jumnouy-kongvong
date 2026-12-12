@@ -1,23 +1,16 @@
-import { useMyLog, useShares, type LogEntry, type Share } from "../../api";
+import { useEndAccess, useMyLog, type GrantRow, type LogEntry } from "../../api";
 import { Bang, ErrorView, Head, Icon, Pill, Section, Spinner } from "../../components/ui";
-import { ITEM_ICON, KIND_ICON } from "../../constants";
+import { KIND_ICON } from "../../constants";
 import { useSettings } from "../../settings";
-import { fmtTime, iname, useNow } from "../../util";
+import { fmtClock, fmtTime, iname } from "../../util";
 
-function ShareItem({ s }: { s: Share }) {
+function GrantItem({ g }: { g: GrantRow }) {
   const { t, lang } = useSettings();
-  const now = useNow(5000);
-  const alive = s.active && new Date(s.expires_at).getTime() > now;
-  const state = alive ? ["clock", "teal", t("log.open")] as const : s.active ? ["clock", "grey", t("qr.expired")] as const : ["x", "grey", t("qr.ended")] as const;
   return (
     <div className="card row">
-      <Icon n="qr" className="lg" />
-      <div className="grow">
-        <div className="row tight wrap">{s.items.map(i => <span key={i} className="muted"><Icon n={ITEM_ICON[i]} className="sm" /></span>)}</div>
-        <div className="ell strong">{s.bound_to ? iname(s.bound_to, lang) : t("qr.waiting")}</div>
-        <div className="small muted ell">{fmtTime(s.created_at, lang)}</div>
-      </div>
-      <Pill icon={state[0]} tone={state[1]}>{state[2]}</Pill>
+      <Icon n={KIND_ICON[g.kind ?? ""] ?? "lock"} className="lg" />
+      <div className="grow"><div className="ell strong">{iname(g, lang)}</div></div>
+      <Pill icon="clock" tone="teal">{t("ends", { t: fmtClock(g.expires_at, lang) })}</Pill>
     </div>
   );
 }
@@ -39,20 +32,26 @@ function EntryItem({ e }: { e: LogEntry }) {
 
 export default function Log() {
   const { t } = useSettings();
-  const log = useMyLog();
-  const shares = useShares();
+  const q = useMyLog();
+  const end = useEndAccess();
   const title = t("tab.log"), line = t("log.line");
   const head = <Head title={title} line={line} extra={<Bang hint="log.why" />} />;
-  if (log.isLoading || shares.isLoading) return <>{head}<Spinner /></>;
-  if (log.isError || shares.isError || !log.data) return <ErrorView onRetry={() => { log.refetch(); shares.refetch(); }} />;
+  if (q.isLoading) return <>{head}<Spinner /></>;
+  if (q.isError || !q.data) return <ErrorView onRetry={() => q.refetch()} />;
+  const open = q.data.grants.filter(g => g.active);
   return (
     <>
       {head}
       <div className="stack">
-        <Section icon="qr" title={t("qr.title")} />
-        {shares.data?.length ? shares.data.map(s => <ShareItem key={s.id} s={s} />) : <p className="muted">{t("none")}</p>}
+        {open.length > 0 && (
+          <>
+            <Section icon="lock" title={t("log.open")} />
+            {open.map(g => <GrantItem key={g.id} g={g} />)}
+            <button className="btn btn-ghost btn-block" disabled={end.isPending} onClick={() => end.mutate()}><Icon n="x" />{t("log.end")}</button>
+          </>
+        )}
         <Section icon="log" title={t("log.history")} />
-        {log.data.entries.length ? log.data.entries.map((e, i) => <EntryItem key={i} e={e} />) : <div className="empty"><Icon n="log" /><p>{t("log.empty")}</p></div>}
+        {q.data.entries.length ? q.data.entries.map((e, i) => <EntryItem key={i} e={e} />) : <div className="empty"><Icon n="log" /><p>{t("log.empty")}</p></div>}
       </div>
     </>
   );

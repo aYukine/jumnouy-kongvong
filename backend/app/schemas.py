@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, StringConstraints
 
 FieldName = Literal["coverage", "shock", "identity", "payment"]
 Level = Literal["high", "mid", "low"]
-Kind = Literal["clinic", "social", "planning", "nssf", "identity"]  # a label for the UI only
+Kind = Literal["clinic", "social", "planning", "nssf", "identity"]  # decides what the institution receives
 
 
 # ---------------------------------------------------------------- auth
@@ -115,30 +115,10 @@ class Profile(BaseModel):
     level: Level
 
 
-# ---------------------------------------------------------------- shares: the citizen chooses what to show
-ItemName = Literal["IDPOOR", "HEF", "NSSF", "FAMILY_PACKAGE", "shock", "identity", "payment"]
-
-
-class CreateShareIn(BaseModel):
-    items: Annotated[list[ItemName], Field(min_length=1, max_length=7)]
-    minutes: Literal[5, 15, 60] = 15
-
-
-class BoundTo(BaseModel):
-    id: str
-    name_en: str
-    name_kh: str
-    kind: Kind | None = None
-
-
-class ShareOut(BaseModel):
-    id: str
-    code: str | None = None          # the QR content; only while the share is active
-    items: list[str]
-    created_at: str
-    expires_at: str
-    active: bool
-    bound_to: BoundTo | None = None  # the institution that scanned it first
+# ---------------------------------------------------------------- the rotating QR
+class QrOut(BaseModel):
+    code: str
+    ttl: int
 
 
 class ScanIn(BaseModel):
@@ -146,15 +126,21 @@ class ScanIn(BaseModel):
 
 
 class ScanOut(BaseModel):
-    """Exactly what the citizen chose to show, and nothing else. `share.expires_at` is the QR's lifeline."""
+    """What this TYPE of institution is approved to see. `share.expires_at` is the end of the visit window (the lifeline)."""
+    kind: Kind
     institution: InstitutionOut
     share: dict
     person: Person
     coverage: dict[str, ProgStatus] | None = None
     shocks: list[Shock] | None = None
+    referrals: list[Referral] | None = None
     area: Area | None = None
+    households: int | None = None
     identity: Identity | None = None
     payments: list[Payment] | None = None
+    hints: list[Hint] = []
+    score: int | None = None
+    level: Level | None = None
 
 
 class ScanStatus(BaseModel):
@@ -175,5 +161,17 @@ class LogEntry(BaseModel):
     calls: int
 
 
+class GrantRow(BaseModel):
+    id: str
+    institution_id: str
+    kind: Kind | None = None
+    name_en: str
+    name_kh: str
+    created_at: str
+    expires_at: str
+    active: bool
+
+
 class LogOut(BaseModel):
     entries: list[LogEntry]
+    grants: list[GrantRow]

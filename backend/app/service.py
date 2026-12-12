@@ -5,7 +5,7 @@ from datetime import date
 from . import camdx, card, db, security
 from .access import Session
 from .config import PROG_OWNER, PROGRAMMES
-from .institutions import Institution
+from .institutions import KIND_HINTS, KIND_ITEMS, Institution
 from .rules import best_status, suggest
 
 
@@ -67,8 +67,8 @@ def _area_name(area_id: str) -> dict:
         return {"id": area_id, "kh": None, "en": None}
 
 
-def build_profile(s: Session, programmes: set[str] | None = None, shared: bool = False) -> dict:
-    """programmes: only these coverage programmes (None = all). shared: an institution's view (no referrals, no suggestions)."""
+def build_profile(s: Session, programmes: set[str] | None = None, referrals: bool = True, advise: bool = True) -> dict:
+    """programmes: only these coverage programmes (None = all). referrals/advise: also fetch referrals / add suggestions."""
     person_id = s.person_id
     person = camdx.get(f"/moi/open-api/v1/people/{person_id}")
     s.note("MOI", f"/moi/open-api/v1/people/{person_id}")
@@ -94,7 +94,7 @@ def build_profile(s: Session, programmes: set[str] | None = None, shared: bool =
         for h in households:
             for r in s.list("shock", f"/moi/open-api/v1/households/{h}/shock-events"):
                 recs[r["id"]] = r
-            if not shared:
+            if referrals:
                 for r in s.list("shock", f"/moi/open-api/v1/households/{h}/social-referrals"):
                     refs[r["id"]] = r
         return list(recs.values()), list(refs.values())
@@ -138,22 +138,29 @@ def build_profile(s: Session, programmes: set[str] | None = None, shared: bool =
             s.note("MLVT", "payment-statuses")
         out["payments"] = [{"program": p["program"], "status": p["status"]} for p in pays]
 
-    if not shared:
+    if advise:
         out["hints"], out["score"], out["level"] = suggest(out)
     return out
 
 
-# ---------------------------------------------------------------- what a QR share exposes: exactly what the citizen ticked
-def shared_view(inst_id: str, share: dict) -> dict:
-    """Build ONLY the items in this share. Nothing else is fetched, logged as read, or returned."""
-    items = set(share["items"])
-    progs = items & set(PROGRAMMES)
-    fields = ({"coverage"} if progs else set()) | ({"shock"} if "shock" in items else set()) \
-        | ({"identity"} if "identity" in items else set()) | ({"payment"} if "payment" in items else set())
-    s = Session(share["person_id"], inst_id, "shared-qr", fields, share["id"])
-    prof = build_profile(s, programmes=progs, shared=True)
-    out = {"person": {"id": share["id"], "name": prof["person"]["name"], "name_kh": prof["person"]["name_kh"]}}
-    for k in ("coverage", "shocks", "area", "identity", "payments"):
+# ---------------------------------------------------------------- what a scan returns: decided by the institution's TYPE (government-approved)
+def shared_view(inst: Institution, person_id: str, grant: dict) -> dict:
+    """Exactly the items this TYPE of institution is approved to receive. Nothing else is fetched, logged as read, or returned."""
+    allowed = set(KIND_ITEMS[inst.kind])
+    progs = allowed & set(PROGRAMMES)
+    fields = ({"coverage"} if progs else set()) | ({"shock"} if "shock" in allowed else set()) \
+        | ({"identity"} if "identity" in allowed else set()) | ({"payment"} if "payment" in allowed else set())
+    rich = inst.kind in ("social", "planning")          # these two also see referrals + household count
+    prof = build_profile(Session(person_id, inst.id, "shared-qr", fields, grant["id"]), programmes=progs, referrals=rich, advise=False)
+    out: dict = {"kind": inst.kind, "items": sorted(allowed), "person": {"id": grant["id"], "name": prof["person"]["name"], "name_kh": prof["person"]["name_kh"]}}
+    for k in ("coverage", "shocks", "area", "identity", "payments") + (("referrals",) if rich else ()):
         if k in prof:
             out[k] = prof[k]
+    if rich:
+        out["households"] = prof["households"]
+    hints, score, level = suggest(out)
+    allowed_hints = KIND_HINTS[inst.kind]
+    out["hints"] = [h for h in hints if allowed_hints is None or h["code"] in allowed_hints]
+    if inst.kind == "social" and score is not None:
+        out["score"], out["level"] = score, level
     return out

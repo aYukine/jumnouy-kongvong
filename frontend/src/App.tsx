@@ -9,7 +9,6 @@ import LoginInstitution from "./pages/LoginInstitution";
 import CitizenHome from "./pages/citizen/Home";
 import Info from "./pages/citizen/Info";
 import Log from "./pages/citizen/Log";
-import Share from "./pages/citizen/Share";
 import InstitutionHome from "./pages/institution/Home";
 import Result from "./pages/institution/Result";
 import Scan from "./pages/institution/Scan";
@@ -45,7 +44,6 @@ export default function App() {
         <Route path="login/institution" element={<Guest><LoginInstitution /></Guest>} />
         <Route path="info" element={<Guard role="citizen"><Info /></Guard>} />
         <Route path="log" element={<Guard role="citizen"><Log /></Guard>} />
-        <Route path="share" element={<Guard role="citizen"><Share /></Guard>} />
         <Route path="scan" element={<Guard role="institution"><Scan /></Guard>} />
         <Route path="result" element={<Guard role="institution"><Result /></Guard>} />
         <Route path="*" element={<Navigate to="/" replace />} />

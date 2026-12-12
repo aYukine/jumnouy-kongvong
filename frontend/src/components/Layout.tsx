@@ -5,7 +5,7 @@ import { PALETTES, useSettings, type Palette } from "../settings";
 import { useSheet } from "../sheet";
 import { Icon } from "./ui";
 
-const CITIZEN_TABS = [["/", "home", "home"], ["/info", "info", "person"], ["/share", "share", "qr"], ["/log", "log", "log"]] as const;
+const CITIZEN_TABS = [["/", "home", "home"], ["/info", "info", "person"], ["/log", "log", "log"]] as const;
 
 function Tabs({ className }: { className?: string }) {
   const { t } = useSettings();

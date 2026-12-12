@@ -14,8 +14,8 @@ from .access import Denied, Session
 from .camdx import UpstreamError
 from .config import settings
 from .institutions import Institution
-from .schemas import (CardIn, CardOut, CreateShareIn, InstitutionLoginIn, InstitutionOut, LogOut,
-                      OkOut, Profile, ScanIn, ScanOut, ScanStatus, SessionOut, ShareOut)
+from .schemas import (CardIn, CardOut, InstitutionLoginIn, InstitutionOut, LogOut,
+                      OkOut, Profile, QrOut, ScanIn, ScanOut, ScanStatus, SessionOut)
 from .service import AuthError
 
 COOKIE = "jomnuy_session"
@@ -88,11 +88,6 @@ api = APIRouter(prefix="/api")
 
 
 # ---------------------------------------------------------------- auth
-@api.get("/institutions", response_model=list[InstitutionOut], summary="Names of institutions (for the sign-in picker)")
-def list_institutions():
-    return [_inst_out(i) for i in institutions.all_institutions()]
-
-
 @api.get("/auth/session", response_model=SessionOut, response_model_exclude_none=True)
 def session(request: Request):
     a = _auth(request)
@@ -136,7 +131,7 @@ def login_institution(body: InstitutionLoginIn, request: Request, response: Resp
     key = "inst:" + _client_key(request)
     if security.login_throttle.blocked(key):
         raise AuthError("throttled", 429)
-    inst = institutions.authenticate(body.institution_id, body.passcode)
+    inst = institutions.authenticate(body.institution_id.strip().upper(), body.passcode)
     if not inst:
         security.login_throttle.fail(key)
         raise AuthError("bad_credentials")
@@ -162,39 +157,18 @@ def _who(actor: str):
     return (i.kind, i.name_en, i.name_kh) if i else (None, actor, actor)
 
 
-def _share_out(sh: dict) -> dict:
-    out = {"id": sh["id"], "items": sh["items"], "created_at": sh["created_at"], "expires_at": sh["expires_at"], "active": sh["active"]}
-    if sh["active"]:
-        out["code"] = QR_PREFIX + sh["token"]
-    if sh["bound_to"]:
-        kind, en, kh = _who(sh["bound_to"])
-        out["bound_to"] = {"id": sh["bound_to"], "name_en": en, "name_kh": kh, "kind": kind}
-    return out
+@api.get("/me/qr", response_model=QrOut, summary="My short-lived QR code (the app asks for a new one every ~25 s)")
+def my_qr(pid: str = Depends(citizen_id)):
+    return {"code": QR_PREFIX + db.issue_qr(pid), "ttl": db.QR_TTL}
 
 
-@api.post("/me/shares", response_model=ShareOut, response_model_exclude_none=True, summary="Create a QR for exactly the items I choose")
-def create_share(body: CreateShareIn, pid: str = Depends(citizen_id)):
-    return _share_out(db.create_share(pid, list(body.items), body.minutes))
-
-
-@api.get("/me/shares", response_model=list[ShareOut], response_model_exclude_none=True, summary="My QR codes (active first)")
-def my_shares(pid: str = Depends(citizen_id)):
-    return [_share_out(s) for s in sorted(db.shares_for(pid), key=lambda s: not s["active"])]
-
-
-@api.post("/me/shares/{sid}/end", response_model=OkOut, summary="End a QR now: its scanner loses access immediately")
-def end_share(sid: str, pid: str = Depends(citizen_id)):
-    db.end_share(pid, sid)
+@api.post("/me/revoke", response_model=OkOut, summary="End every open visit now (and kill my QR codes)")
+def revoke(pid: str = Depends(citizen_id)):
+    db.end_grants(pid)
     return {"ok": True}
 
 
-@api.post("/me/shares/end-all", response_model=OkOut, summary="End every active QR")
-def end_all(pid: str = Depends(citizen_id)):
-    db.end_share(pid)
-    return {"ok": True}
-
-
-@api.get("/me/log", response_model=LogOut, response_model_exclude_none=True, summary="Who read my data (by scanning)")
+@api.get("/me/log", response_model=LogOut, response_model_exclude_none=True, summary="Who scanned me, and which visits are open")
 def my_log(pid: str = Depends(citizen_id)):
     entries = []
     for e in db.audit_view(pid):
@@ -203,33 +177,36 @@ def my_log(pid: str = Depends(citizen_id)):
         kind, en, kh = _who(e["actor"])
         entries.append({"ts": e["ts"], "institution_id": e["actor"], "kind": kind, "name_en": en, "name_kh": kh,
                         "purpose": e["purpose"], "owners": e["owners"], "decision": e["decision"], "calls": e["calls"]})
-    return {"entries": entries}
+    grants = []
+    for g in db.grants_for(pid):
+        kind, en, kh = _who(g["grantee"])
+        grants.append({"id": g["id"], "institution_id": g["grantee"], "kind": kind, "name_en": en, "name_kh": kh,
+                       "created_at": g["created_at"], "expires_at": g["expires_at"], "active": g["active"]})
+    return {"entries": entries, "grants": grants}
 
 
 # ---------------------------------------------------------------- institution: scan
-def _valid_share(code: str, inst: Institution) -> dict:
-    """The QR must exist, be alive, and belong to this institution (the first one to scan it)."""
-    sh = db.share_by_token(code[len(QR_PREFIX):]) if code.startswith(QR_PREFIX) else None
-    if not sh or not sh["active"]:
-        raise AuthError("qr_invalid", 404)
-    if not db.bind_share(sh["id"], inst.id):
-        raise AuthError("qr_used", 403)
-    return sh
-
-
 @api.post("/scan", response_model=ScanOut, response_model_exclude_none=True, summary="Scan a citizen's QR")
 def scan(body: ScanIn, inst: Institution = Depends(institution)):
-    sh = _valid_share(body.code.strip(), inst)
-    view = service.shared_view(inst.id, sh)
-    return {"institution": _inst_out(inst), "share": {"id": sh["id"], "expires_at": sh["expires_at"], "items": sh["items"]}, **view}
-
-
-@api.get("/scan/status/{sid}", response_model=ScanStatus, summary="Is the QR I scanned still alive? (the screen wipes itself when not)")
-def scan_status(sid: str, inst: Institution = Depends(institution)):
-    sh = db.get_share(sid)
-    if not sh or sh["bound_to"] != inst.id:
+    code = body.code.strip()
+    token = code[len(QR_PREFIX):] if code.startswith(QR_PREFIX) else ""
+    person_id = db.resolve_qr(token) if token else None
+    if not person_id:
         raise AuthError("qr_invalid", 404)
-    return {"active": sh["active"], "expires_at": sh["expires_at"]}
+    if not db.bind_qr(token, inst.id):                  # the first scanner owns this code
+        raise AuthError("qr_used", 403)
+    grant = db.open_grant(person_id, inst.id)
+    view = service.shared_view(inst, person_id, grant)
+    items = view.pop("items")
+    return {"institution": _inst_out(inst), "share": {"id": grant["id"], "expires_at": grant["expires_at"], "items": items}, **view}
+
+
+@api.get("/scan/status/{gid}", response_model=ScanStatus, summary="Is the visit I opened still open? (the screen wipes itself when not)")
+def scan_status(gid: str, inst: Institution = Depends(institution)):
+    g = db.get_grant(gid)
+    if not g or g["grantee"] != inst.id:
+        raise AuthError("qr_invalid", 404)
+    return {"active": g["active"], "expires_at": g["expires_at"]}
 
 
 app.include_router(api)

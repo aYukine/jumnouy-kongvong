@@ -5,6 +5,7 @@ edge rejects some default library clients, and curl is the client the docs use.
 A short in-memory TTL cache avoids hammering the sandbox; nothing is written to disk.
 """
 import json
+import re
 import subprocess
 import threading
 import time
@@ -14,6 +15,9 @@ from .config import settings
 
 _cache: dict[str, tuple[float, dict]] = {}
 _lock = threading.Lock()
+LONG_TTL = 3600          # reference data that rarely changes (ID list, people, areas)
+_REFERENCE = ("/identity-documents?document_type=NATIONAL_ID", "/open-api/v1/people?", "/geo-areas/")
+calls = {"upstream": 0, "cache_hits": 0}   # a line is logged every 25 upstream calls
 
 
 class UpstreamError(Exception):
@@ -24,10 +28,15 @@ def get(path: str, **params) -> dict:
     qs = urllib.parse.urlencode(params, safe="[],:")
     url = f"{settings.camdx_base}{path}" + (f"?{qs}" if qs else "")
     now = time.time()
+    ttl = LONG_TTL if (any(k in url for k in _REFERENCE) or re.search(r"/people/PERSON-\d{4}$", url)) else settings.cache_ttl
     with _lock:
         hit = _cache.get(url)
-        if hit and now - hit[0] < settings.cache_ttl:
+        if hit and now - hit[0] < ttl:
+            calls["cache_hits"] += 1
             return hit[1]
+        calls["upstream"] += 1
+        if calls["upstream"] % 25 == 0:
+            print(f"[camdx] {calls['upstream']} upstream calls so far ({calls['cache_hits']} served from cache)", flush=True)
     cfg = f'header = "Authorization: Bearer {settings.token}"\nurl = "{url}"\n'
     p = subprocess.run(
         ["curl", "-sS", "-g", "--max-time", "25", "-K", "-", "-w", "\n%{http_code}"],

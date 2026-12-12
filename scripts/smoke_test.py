@@ -58,7 +58,7 @@ valid, valid2 = [i for i in shocked if docs[i]["status"] == "VALID"][:2]
 
 print("no session -> no data")
 anon = Client()
-for m, path, body in [("GET", "/api/me", None), ("GET", "/api/me/shares", None), ("GET", "/api/me/log", None), ("POST", "/api/me/shares", {"items": ["HEF"], "minutes": 5}),
+for m, path, body in [("GET", "/api/me", None), ("GET", "/api/me/qr", None), ("GET", "/api/me/log", None), ("POST", "/api/me/revoke", {}),
                       ("POST", "/api/scan", {"code": "jomnuy:abc"}), ("GET", "/api/directory", None), ("GET", f"/api/me/{valid}", None)]:
     st, _ = anon.call(m, path, body)
     check(f"{m} {path} -> {st} (expect 401/404)", st in (401, 404))
@@ -93,10 +93,13 @@ st, b = Client().call("POST", "/api/auth/institution", {"institution_id": "HC-01
 check("wrong passcode refused", st == 401 and b.get("error") == "bad_credentials", f"{st} {b}")
 check("passcode of another institute refused", Client().call("POST", "/api/auth/institution", {"institution_id": "HC-01", "passcode": SEED["SW-01"]["passcode"]})[0] == 401)
 check("unknown institute refused", Client().call("POST", "/api/auth/institution", {"institution_id": "XX-99", "passcode": "x"})[0] == 401)
-st, lst = anon.call("GET", "/api/institutions")
-check("picker lists seeded institutes (names only, no secrets)", st == 200 and len(lst) == len(SEED) and "passcode" not in json.dumps(lst) and "pass_hash" not in json.dumps(lst))
+check("there is no public list of institutions", anon.call("GET", "/api/institutions")[0] in (404, 405))
+c = Client(); st, b = c.call("POST", "/api/auth/institution", {"institution_id": " hc-01 ", "passcode": SEED["HC-01"]["passcode"]})
+check("the code is case- and space-tolerant", st == 200, f"{st} {b}")
+st, b1 = Client().call("POST", "/api/auth/institution", {"institution_id": "XX-99", "passcode": "x"}); st2, b2 = Client().call("POST", "/api/auth/institution", {"institution_id": "HC-01", "passcode": "x"})
+check("unknown code and wrong passcode give the same answer (no hint which codes exist)", (st, b1) == (st2, b2), f"{(st, b1)} vs {(st2, b2)}")
 inst = {}
-for iid in ("HC-01", "SW-01", "PL-01", "NS-01", "ID-01"):
+for iid in ("HC-01", "HC-02", "SW-01", "PL-01", "NS-01", "ID-01"):
     c = Client(); st, b = c.call("POST", "/api/auth/institution", {"institution_id": iid, "passcode": SEED[iid]["passcode"]})
     check(f"{iid} signs in", st == 200 and b.get("role") == "institution", f"{st} {b}")
     inst[iid] = c
@@ -105,60 +108,75 @@ check("a citizen cannot scan", st == 401)
 st, _ = inst["HC-01"].call("GET", "/api/me")
 check("an institution cannot read /api/me", st == 401)
 
-print("the citizen chooses what a QR shows")
-for label, body in [("empty selection refused", {"items": [], "minutes": 5}), ("unknown item refused", {"items": ["EVERYTHING"], "minutes": 5}), ("odd lifespan refused", {"items": ["HEF"], "minutes": 999})]:
-    st, _ = cit.call("POST", "/api/me/shares", body)
-    check(label, st == 422, str(st))
-st, s1 = cit.call("POST", "/api/me/shares", {"items": ["HEF", "shock"], "minutes": 5})
-check("QR created for HEF + shocks", st == 200 and s1["active"] and s1["code"].startswith("jomnuy:") and valid not in json.dumps(s1), str(s1))
-st, r = inst["HC-01"].call("POST", "/api/scan", {"code": s1["code"]})
-check("scan returns exactly HEF + shocks", st == 200 and set(r.get("coverage", {})) == {"HEF"} and "shocks" in r, str(r)[:200])
-check("nothing else leaks (no IDPoor/NSSF/ID/payments/suggestions/score)", not any(k in r for k in ("identity", "payments", "hints", "score", "level", "households", "referrals")) and "IDPOOR" not in r["coverage"])
-check("scan shows a share reference, not the person id", r["person"]["id"].startswith("SHARE-") and valid not in json.dumps(r))
-check("lifeline is sent with the data", r["share"]["expires_at"] == s1["expires_at"])
-st, r2 = inst["HC-01"].call("POST", "/api/scan", {"code": s1["code"]})
-check("the same institution may re-scan within the lifeline", st == 200)
-st, b = inst["SW-01"].call("POST", "/api/scan", {"code": s1["code"]})
-check("another institution cannot use the same QR", st == 403 and b.get("error") == "qr_used", f"{st} {b}")
-st, b = inst["HC-01"].call("GET", f"/api/scan/status/{s1['id']}")
-check("status: alive for the institution that scanned", st == 200 and b["active"] is True)
-st, _ = inst["SW-01"].call("GET", f"/api/scan/status/{s1['id']}")
-check("status: hidden from other institutions", st == 404)
+print("the rotating QR")
+st, q1 = cit.call("GET", "/api/me/qr")
+st2, q2 = cit.call("GET", "/api/me/qr")
+check("QR is opaque (no person id, no name inside)", st == 200 and q1["code"].startswith("jomnuy:") and valid not in q1["code"] and people[valid]["full_name"] not in q1["code"])
+check("every request yields a NEW code (it rotates)", q1["code"] != q2["code"] and q1["ttl"] > 0)
+check("the old code stays valid until its short ttl ends", inst["HC-01"].call("POST", "/api/scan", {"code": q1["code"]})[0] == 200)
+
+
+def scan_with(iid):
+    """a brand-new QR, scanned by one institution"""
+    st, q = cit.call("GET", "/api/me/qr")
+    st, r = inst[iid].call("POST", "/api/scan", {"code": q["code"]})
+    return q, st, r
+
+
+print("the institution TYPE decides what it receives (government-approved)")
+q, st, soc = scan_with("SW-01")
+check("social office: all four programmes + shocks + ID + payments", st == 200 and set(soc["coverage"]) == {"IDPOOR", "HEF", "NSSF", "FAMILY_PACKAGE"} and "shocks" in soc and "identity" in soc and "payments" in soc, str(soc)[:200])
+check("social office also gets the priority score, suggestions and household count", soc.get("score") is not None and "hints" in soc and "households" in soc)
+check("scan carries a visit reference, not the person id", soc["person"]["id"].startswith("VISIT-") and valid not in json.dumps(soc))
+check("a visit window (lifeline) is sent with the data", "expires_at" in soc["share"])
+q_social = q
+q, st, hc = scan_with("HC-02") if "HC-02" in inst else (None, 0, {})
+q, st, hc = scan_with("HC-01")
+check("health centre: HEF + IDPoor only", st == 200 and set(hc["coverage"]) == {"HEF", "IDPOOR"} and not any(k in hc for k in ("shocks", "identity", "payments", "score", "households", "referrals")), str(hc)[:200])
+check("health centre suggestions limited to its type", {h["code"] for h in hc["hints"]} <= {"hef_link"})
+q, st, pl = scan_with("PL-01")
+check("planning office: IDPoor + shocks (+ referrals, households); no ID/payments/score", st == 200 and set(pl["coverage"]) == {"IDPOOR"} and "shocks" in pl and not any(k in pl for k in ("identity", "payments", "score")), str(pl)[:200])
+check("planning suggestions limited to its type", {h["code"] for h in pl["hints"]} <= {"idpoor_review", "idpoor_followup", "delivery_gap"})
+q, st, ns = scan_with("NS-01")
+check("NSSF office: NSSF + payments only", st == 200 and set(ns["coverage"]) == {"NSSF"} and "payments" in ns and not any(k in ns for k in ("shocks", "identity", "score")), str(ns)[:200])
+q, st, rg = scan_with("ID-01")
+check("registry: ID documents only", st == 200 and "identity" in rg and not any(k in rg for k in ("coverage", "shocks", "payments", "score")), str(rg)[:200])
+
+print("first scanner owns a code")
+q, st, _ = scan_with("SW-01")
+st, b = inst["SW-01"].call("POST", "/api/scan", {"code": q["code"]})
+check("the same institution may re-scan the same code", st == 200)
+st, b = inst["HC-01"].call("POST", "/api/scan", {"code": q["code"]})
+check("another institution cannot use that code", st == 403 and b.get("error") == "qr_used", f"{st} {b}")
 st, b = inst["HC-01"].call("POST", "/api/scan", {"code": "jomnuy:doesnotexist"})
-check("unknown QR refused", st == 404 and b.get("error") == "qr_invalid")
+check("unknown code refused", st == 404 and b.get("error") == "qr_invalid")
+gid = soc["share"]["id"]
+st, b = inst["SW-01"].call("GET", f"/api/scan/status/{gid}")
+check("status: the visit is open for the institution that scanned", st == 200 and b["active"] is True)
+st, _ = inst["HC-01"].call("GET", f"/api/scan/status/{gid}")
+check("status: hidden from other institutions", st == 404)
 
-st, s2 = cit.call("POST", "/api/me/shares", {"items": ["IDPOOR", "identity"], "minutes": 15})
-st, r = inst["ID-01"].call("POST", "/api/scan", {"code": s2["code"]})
-check("a different QR shows a different selection (IDPoor + ID)", st == 200 and set(r.get("coverage", {})) == {"IDPOOR"} and "identity" in r and "shocks" not in r, str(r)[:200])
-st, s3 = cit.call("POST", "/api/me/shares", {"items": ["NSSF", "payment"], "minutes": 60})
-st, r = inst["NS-01"].call("POST", "/api/scan", {"code": s3["code"]})
-check("NSSF + payments only", st == 200 and set(r.get("coverage", {})) == {"NSSF"} and "payments" in r and "identity" not in r, str(r)[:200])
-
-print("log + ending a QR")
+print("log + ending visits")
 st, lg = cit.call("GET", "/api/me/log")
-owners1 = {o for e in lg["entries"] for o in e["owners"]}
-check("log lists the scanning institutions", {"HC-01", "ID-01", "NS-01"} <= {e["institution_id"] for e in lg["entries"]}, str(lg)[:200])
-allowed = {"HC-01": {"MOI", "MOH", "MOSVY"}, "ID-01": {"MOI", "MOP"}, "NS-01": {"MOI", "MLVT"}}   # owners of exactly what each QR shared
-check("a scan's log names only ministries that own the shared items", all(set(e["owners"]) <= allowed[e["institution_id"]] for e in lg["entries"] if e["institution_id"] in allowed and e["decision"] == "ALLOWED"),
-      str([(e["institution_id"], e["owners"]) for e in lg["entries"]]))
-st, mine = cit.call("GET", "/api/me/shares")
-check("my QR list: active ones carry a code and the scanner's name", all("code" in x for x in mine if x["active"]) and any(x.get("bound_to", {}).get("id") == "HC-01" for x in mine))
+check("log lists the scanning institutions", {"SW-01", "HC-01", "PL-01", "NS-01", "ID-01"} <= {e["institution_id"] for e in lg["entries"]}, str(lg)[:200])
+check("open visits are listed", sum(1 for g in lg["grants"] if g["active"]) >= 5)
+allowed_owners = {"HC-01": {"MOI", "MOH", "MOP"}, "ID-01": {"MOI"}, "NS-01": {"MOI", "MLVT"}, "PL-01": {"MOI", "MOP", "MOSVY"}}
+check("a scan's log names only ministries that own what its type received", all(set(e["owners"]) <= allowed_owners[e["institution_id"]] for e in lg["entries"] if e["institution_id"] in allowed_owners and e["decision"] == "ALLOWED"),
+      str([(e["institution_id"], e["owners"]) for e in lg["entries"] if e["institution_id"] in allowed_owners]))
 other = Client(); other.call("POST", "/api/auth/citizen", {"card": code_for(valid2)})
-other.call("POST", f"/api/me/shares/{s1['id']}/end", {})
-st, b = inst["HC-01"].call("GET", f"/api/scan/status/{s1['id']}")
-check("another citizen cannot end my QR", st == 200 and b["active"] is True)
-st, b = other.call("GET", "/api/me/shares")
-check("another citizen's list is separate", st == 200 and b == [], str(b)[:100])
-st, _ = cit.call("POST", f"/api/me/shares/{s1['id']}/end", {})
-st, b = inst["HC-01"].call("GET", f"/api/scan/status/{s1['id']}")
-check("ending a QR kills the scanner's access at once", st == 200 and b["active"] is False, str(b))
-st, b = inst["HC-01"].call("POST", "/api/scan", {"code": s1["code"]})
-check("an ended QR cannot be scanned again", st == 404 and b.get("error") == "qr_invalid", f"{st} {b}")
-st, mine = cit.call("GET", "/api/me/shares")
-check("an ended QR no longer exposes its code", all("code" not in x for x in mine if not x["active"]))
-cit.call("POST", "/api/me/shares/end-all", {})
-st, b = inst["NS-01"].call("GET", f"/api/scan/status/{s3['id']}")
-check("end-all ends every QR", b["active"] is False)
+other.call("POST", "/api/me/revoke", {})
+st, b = inst["SW-01"].call("GET", f"/api/scan/status/{gid}")
+check("another citizen cannot end my visits", st == 200 and b["active"] is True)
+st, lg2 = other.call("GET", "/api/me/log")
+check("another citizen's log is separate", st == 200 and not lg2["entries"] and not lg2["grants"], str(lg2)[:100])
+st, live = cit.call("GET", "/api/me/qr")                 # a QR still on screen
+cit.call("POST", "/api/me/revoke", {})
+st, b = inst["SW-01"].call("GET", f"/api/scan/status/{gid}")
+check("ending access closes the visit at once", st == 200 and b["active"] is False, str(b))
+st, b = inst["ID-01"].call("POST", "/api/scan", {"code": live["code"]})
+check("ending access also kills the QR codes still on screen", st == 404 and b.get("error") == "qr_invalid", f"{st} {b}")
+st, lg = cit.call("GET", "/api/me/log")
+check("no open visits remain", not any(g["active"] for g in lg["grants"]))
 st, _ = cit.call("POST", "/api/auth/logout", {}); st, b = cit.call("GET", "/api/me")
 check("logout ends the session", st == 401)
 

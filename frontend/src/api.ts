@@ -7,8 +7,7 @@ export type Programme = "IDPOOR" | "HEF" | "NSSF" | "FAMILY_PACKAGE";
 export type FieldName = "coverage" | "shock" | "identity" | "payment";
 export const PROGRAMMES: Programme[] = ["IDPOOR", "HEF", "NSSF", "FAMILY_PACKAGE"];
 export type ItemName = Programme | "shock" | "identity" | "payment";
-/** Everything a citizen may choose to show. Nothing is pre-selected. */
-export const ITEMS: ItemName[] = ["IDPOOR", "HEF", "NSSF", "FAMILY_PACKAGE", "shock", "identity", "payment"];
+
 
 export interface Person { id: string; name?: string | null; name_kh?: string | null }
 export interface Institution { id: string; kind: Kind; name_en: string; name_kh: string; ministry: string; area_en?: string; area_kh?: string }
@@ -26,16 +25,15 @@ export interface Profile {
   person: Person; granted: FieldName[]; households: number; coverage?: Coverage; shocks?: Shock[]; referrals?: Referral[];
   area?: Area; identity?: Identity; payments?: Payment[]; hints: Hint[]; score: number; level: Level;
 }
-export interface BoundTo { id: string; name_en: string; name_kh: string; kind?: Kind }
-/** A QR the citizen made for exactly `items`. `code` exists only while it is alive. */
-export interface Share { id: string; code?: string; items: ItemName[]; created_at: string; expires_at: string; active: boolean; bound_to?: BoundTo }
-/** What an institution receives from a scan: only the chosen items; `share.expires_at` is the lifeline. */
+/** What this TYPE of institution is approved to receive; `share.expires_at` is the end of the visit window (the lifeline). */
 export interface ScanOut {
-  institution: Institution; share: { id: string; expires_at: string; items: ItemName[] }; person: Person;
-  coverage?: Coverage; shocks?: Shock[]; area?: Area; identity?: Identity; payments?: Payment[];
+  kind: Kind; institution: Institution; share: { id: string; expires_at: string; items: ItemName[] }; person: Person;
+  coverage?: Coverage; shocks?: Shock[]; referrals?: Referral[]; area?: Area; households?: number;
+  identity?: Identity; payments?: Payment[]; hints: Hint[]; score?: number; level?: Level;
 }
 export interface LogEntry { ts: string; institution_id: string; kind?: Kind; name_en: string; name_kh: string; purpose: string; owners: string[]; decision: string; calls: number }
-export interface LogOut { entries: LogEntry[] }
+export interface GrantRow { id: string; institution_id: string; kind?: Kind; name_en: string; name_kh: string; created_at: string; expires_at: string; active: boolean }
+export interface LogOut { entries: LogEntry[]; grants: GrantRow[] }
 
 // ---------------------------------------------------------------- fetch
 export class ApiError extends Error {
@@ -53,7 +51,6 @@ const noRetry = (n: number, e: unknown) => !(e instanceof ApiError && e.status <
 
 // ---------------------------------------------------------------- session + auth
 export const useSession = () => useQuery({ queryKey: ["session"], queryFn: () => request<SessionOut>("/api/auth/session"), staleTime: Infinity, retry: noRetry });
-export const useInstitutions = () => useQuery({ queryKey: ["institutions"], queryFn: () => request<Institution[]>("/api/institutions"), staleTime: Infinity });
 
 export const useCheckCard = () => useMutation({ mutationFn: (card: string) => request<CardOut>("/api/auth/card", { card }) });
 
@@ -61,7 +58,7 @@ export const useCheckCard = () => useMutation({ mutationFn: (card: string) => re
  *  person's data. (queryClient.clear() would detach mounted components from the session query and leave the UI stale.) */
 function resetTo(qc: QueryClient, session: SessionOut) {
   qc.setQueryData(["session"], session);
-  qc.removeQueries({ predicate: q => q.queryKey[0] !== "session" && q.queryKey[0] !== "institutions" });
+  qc.removeQueries({ predicate: q => q.queryKey[0] !== "session" });
 }
 
 function useAuthMutation<V>(fn: (v: V) => Promise<SessionOut>) {
@@ -83,15 +80,12 @@ export function useLogout() {
 // ---------------------------------------------------------------- citizen (own data only)
 export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => request<Profile>("/api/me"), retry: noRetry });
 export const useMyLog = () => useQuery({ queryKey: ["log"], queryFn: () => request<LogOut>("/api/me/log"), staleTime: 0, retry: noRetry });
-/** My QR codes. Polled so "scanned by ..." appears without a refresh. */
-export const useShares = () => useQuery({ queryKey: ["shares"], queryFn: () => request<Share[]>("/api/me/shares"), refetchInterval: 8000, staleTime: 0, retry: noRetry });
-export function useCreateShare() {
+/** The QR rotates: a fresh code is fetched on a timer; the old one dies server-side after QR_TTL. */
+export const QR_REFRESH_MS = 25_000;
+export const useQr = () => useQuery({ queryKey: ["qr"], queryFn: () => request<{ code: string; ttl: number }>("/api/me/qr"), refetchInterval: QR_REFRESH_MS, staleTime: 0, gcTime: 0, retry: noRetry });
+export function useEndAccess() {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: (v: { items: ItemName[]; minutes: 5 | 15 | 60 }) => request<Share>("/api/me/shares", v), onSuccess: () => qc.invalidateQueries({ queryKey: ["shares"] }) });
-}
-export function useEndShare() {
-  const qc = useQueryClient();
-  return useMutation({ mutationFn: (id: string) => request(`/api/me/shares/${id}/end`, {}), onSuccess: () => qc.invalidateQueries({ queryKey: ["shares"] }) });
+  return useMutation({ mutationFn: () => request("/api/me/revoke", {}), onSuccess: () => { qc.invalidateQueries({ queryKey: ["log"] }); qc.invalidateQueries({ queryKey: ["qr"] }); } });
 }
 
 // ---------------------------------------------------------------- institution

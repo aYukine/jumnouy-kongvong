@@ -36,18 +36,20 @@ code = card.encode({"n": d["document_ref"], "en": p["full_name"], "kh": p["full_
 cit, inst = C(), C()
 cit.call("POST", "/api/auth/citizen", {"card": code})
 inst.call("POST", "/api/auth/institution", {"institution_id": "HC-01", "passcode": SEED["HC-01"]["passcode"]})
-st, share = cit.call("POST", "/api/me/shares", {"items": ["HEF"], "minutes": 5})
-assert st == 200, (st, share)
-ok = inst.call("POST", "/api/scan", {"code": share["code"]})[0] == 200
-print(("  ok   " if ok else "  FAIL ") + "alive QR scans")
-past = (datetime.now(timezone.utc).astimezone() - timedelta(seconds=5)).isoformat(timespec="seconds")
-with sqlite3.connect(DB) as c:
-    c.execute("UPDATE shares SET expires_at=? WHERE id=?", (past, share["id"]))
-r1 = inst.call("POST", "/api/scan", {"code": share["code"]})
-r2 = inst.call("GET", f"/api/scan/status/{share['id']}")
-r3 = cit.call("GET", "/api/me/shares")[1]
-checks = [("expired QR cannot be scanned", r1[0] == 404), ("status reports the lifeline is over", r2[0] == 200 and r2[1]["active"] is False),
-          ("expired share no longer exposes its code", all("code" not in x for x in r3 if x["id"] == share["id"]))]
+st, q1 = cit.call("GET", "/api/me/qr")
+st, q2 = cit.call("GET", "/api/me/qr")
+st, first = inst.call("POST", "/api/scan", {"code": q1["code"]})
+ok = st == 200
+print(("  ok   " if ok else "  FAIL ") + "a live QR scans")
+gid = first["share"]["id"]
+with sqlite3.connect(DB) as c:        # the QR on screen ran past its ttl; the visit window ran past its lifeline
+    c.execute("UPDATE qr_tokens SET expires_at=1 WHERE token=?", (q2["code"].split(":", 1)[1],))
+    past = (datetime.now(timezone.utc).astimezone() - timedelta(seconds=5)).isoformat(timespec="seconds")
+    c.execute("UPDATE grants SET expires_at=? WHERE id=?", (past, gid))
+r1 = inst.call("POST", "/api/scan", {"code": q2["code"]})
+r2 = inst.call("GET", f"/api/scan/status/{gid}")
+checks = [("an expired QR cannot be scanned", r1[0] == 404 and r1[1].get("error") == "qr_invalid"),
+          ("the visit window ends at its lifeline (status inactive)", r2[0] == 200 and r2[1]["active"] is False)]
 for label, good in checks:
     print(("  ok   " if good else "  FAIL ") + label)
 sys.exit(0 if ok and all(g for _, g in checks) else 1)

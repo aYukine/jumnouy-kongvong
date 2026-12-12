@@ -402,3 +402,5 @@ main { grid-row: 3; overflow-y: auto; overflow-x: hidden; padding: 4px 12px 20px
 a.btn { text-decoration: none; }
 
 .top .toolbar { flex: 1 1 auto; }   /* the header is just the toolbar */
+
+.qr-timer.rot i { transform-origin: left; width: 100%; transition: none; animation: qr-count linear forwards; }
