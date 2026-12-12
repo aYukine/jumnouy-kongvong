@@ -9,7 +9,7 @@ services:
     ports:
       # Localhost only by default (the sandbox API must not face the open internet).
       # Put Caddy/nginx with HTTPS in front, or set CHHAT_BIND=0.0.0.0 knowingly.
-      - "${CHHAT_BIND:-127.0.0.1}:${CHHAT_PORT:-8000}:8000"
+      - "${CHHAT_BIND:-127.0.0.1}:${CHHAT_PORT:-18732}:8000"
     volumes:
       - jomnuy-data:/data               # consent + audit records only
     read_only: true

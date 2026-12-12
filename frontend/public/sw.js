@@ -1,5 +1,5 @@
 // Offline shell only. API responses are never cached here.
-const V = "jomnuy-v1";
+const V = "jumnouy-v2";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))));

@@ -4,12 +4,12 @@
 #   --lan   listen on the local network (0.0.0.0) instead of only this machine. Plain http on a LAN address is not a
 #           "secure context": phones cannot use the camera scanner or install the app there (use a tunnel/HTTPS for that).
 #
-#   e.g.   ./run.sh deploy start          # builds + serves on :8000
+#   e.g.   ./run.sh deploy start          # builds + serves on :18732
 #          ./run.sh deploy restart 9000   # rebuild + serve on :9000 (point your tunnel at it)
 #
 #   dev     Native, hot reload: Vite on :8080 + FastAPI (--reload) on :8081.
 #           Open http://127.0.0.1:8080 . Own throwaway DB: data/app-dev.db
-#   deploy  Docker: builds the image (frontend build + FastAPI) and runs ONE container on :8000
+#   deploy  Docker: builds the image (frontend build + FastAPI) and runs ONE container on :18732
 #           serving the API and the UI. Consent/audit DB lives in the `jomnuy-data` volume.
 #           Published on 127.0.0.1 only; put HTTPS (Caddy/nginx) in front for phones/PWA install.
 #   build   (action) dev: build frontend into frontend/dist.  deploy: build the Docker image.
@@ -35,7 +35,7 @@ fi
 
 case "$MODE" in
   dev)    DEF_PORT=8080; DEF_DB="$ROOT/data/app-dev.db" ;;
-  deploy) DEF_PORT=8000; DEF_DB="$ROOT/data/app.db" ;;
+  deploy) DEF_PORT=18732; DEF_DB="$ROOT/data/app.db" ;;
   *) usage ;;
 esac
 if [ -n "${LAN:-}" ]; then export CHHAT_HOST=0.0.0.0 CHHAT_BIND=0.0.0.0; fi

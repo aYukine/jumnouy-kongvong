@@ -65,7 +65,7 @@ export default function Layout() {
   return (
     <div id="app" className={bottom ? "layout-bottom" : "layout-top"}>
       <header className="top">
-        <Link className="brand" to="/" aria-label="ជំនួយ"><img src="/icons/logo.svg" alt="" width="36" height="36" /></Link>
+        <Link className="brand" to="/" aria-label="JUMNOUY"><img src="/icons/logo.png" alt="" width="36" height="36" /></Link>
         <Toolbar signedIn={!!role} />
       </header>
       {!bottom && tabs && <Tabs className="tabs-top" />}

@@ -98,7 +98,7 @@ def main() -> None:
         list(ex.map(lambda j: render(*j), jobs))
 
     md = ["# Demo ID cards (synthetic)", "",
-          "Sample cards for the **Jomnuy** citizen sign-in. Every card is marked SAMPLE / SYNTHETIC and carries a signed QR.",
+          "Sample cards for the **JUMNOUY** citizen sign-in. Every card is marked SAMPLE / SYNTHETIC and carries a signed QR.",
           "Open one on a second screen (or print it), choose *Scan ID* in the app, and point the camera at it. You can also upload the image.", "",
           "| Person | Name | ID no. | Expected result | File |", "|---|---|---|---|---|"]
     meaning = {"ok": "✅ signs in", "expired": "⛔ refused: ID expired", "lost": "⛔ refused: ID reported lost",

@@ -1,6 +1,6 @@
-# Design philosophy — ជំនួយ (Jomnuy)
+# Design philosophy — ជំនួយ (JUMNOUY)
 
-> Jomnuy = "help". Placeholder logo: a heart held in cupped hands. Change freely.
+> JUMNOUY = "help". Logo: an ID card with a verified shield (`frontend/public/logo.png`).
 
 A family hit by a shock should see where to go in one glance. Every rule below serves that.
 

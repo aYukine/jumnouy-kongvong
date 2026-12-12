@@ -30,7 +30,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Jomnuy API", version="0.3", lifespan=lifespan,
+app = FastAPI(title="JUMNOUY API", version="0.3", lifespan=lifespan,
               docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
 
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jomnuy · data flow</title>
+<title>JUMNOUY · data flow</title>
 <style>
   :root { --bg:#f8f1e7; --ink:#221c1a; --ink2:#6d625a; --card:#fbf7f0; --line:#d9cdbd; --green:#4f9e62; }
   * { box-sizing: border-box; }
@@ -26,8 +26,8 @@
 </head>
 <body>
 <header>
-  <h1>Jomnuy · ជំនួយ — how data moves</h1>
-  <p class="sub">CamDX sandbox ↔ Jomnuy server ↔ citizen and institutions. Synthetic data. Pick a step, or let it play.</p>
+  <h1>JUMNOUY · ជំនួយ — how data moves</h1>
+  <p class="sub">CamDX sandbox ↔ JUMNOUY server ↔ citizen and institutions. Synthetic data. Pick a step, or let it play.</p>
 </header>
 <div class="bar">
   <button id="prev" aria-label="Previous step">‹</button>
@@ -110,7 +110,7 @@ MIN.forEach(([id, what], n) => {
 });
 pill(nodeLayer, 250, 90, "CamDX sandbox · read-only · 9 owners used");
 node("gw", 500, 440, 56, (g, x, y) => { tile(g, x, y + 46, 90); cube(g, x, y, 54, 40, COL.sand); text(g, x, y + 5, "CamDX API", 12.5); pill(g, x, y - 46, "Bearer token"); });
-node("srv", 750, 520, 82, (g, x, y) => { tile(g, x, y + 66, 130); cube(g, x, y, 80, 62, COL.blue); icon(g, x, y - 12, "server"); text(g, x, y + 20, "Jomnuy server", 13.5); text(g, x - 36, y + 66, "FastAPI", 11, { fill: "#3d4d66" }); pill(g, x, y - 62, "auth · filter · audit"); });
+node("srv", 750, 520, 82, (g, x, y) => { tile(g, x, y + 66, 130); cube(g, x, y, 80, 62, COL.blue); icon(g, x, y - 12, "server"); text(g, x, y + 20, "JUMNOUY server", 13.5); text(g, x - 36, y + 66, "FastAPI", 11, { fill: "#3d4d66" }); pill(g, x, y - 62, "auth · filter · audit"); });
 node("cache", 750, 262, 46, (g, x, y) => { tile(g, x, y + 36, 74); cylinder(g, x, y, 42, 28, COL.mint); text(g, x, y + 24, "RAM cache", 11.5); pill(g, x, y - 40, "120 s · 1 h"); });
 node("db", 750, 790, 66, (g, x, y) => { tile(g, x, y + 66, 110); cylinder(g, x, y, 62, 66); icon(g, x, y + 40, "db"); text(g, x, y + 66, "SQLite", 13); pill(g, x, y + 126, "qr_tokens · grants · audit · institutions", { size: 11.5 }); });
 node("cit", 420, 740, 62, (g, x, y) => { tile(g, x, y + 50, 100); cube(g, x, y, 60, 46, COL.mint); icon(g, x, y - 6, "phone"); text(g, x, y + 24, "Citizen", 13.5); pill(g, x, y + 118, "phone browser (PWA)"); });

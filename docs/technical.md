@@ -1,8 +1,8 @@
-# Jomnuy · ជំនួយ — technical documentation
+# JUMNOUY · ជំនួយ — technical documentation
 
 **Connecting ministry data so shock-affected families get help in time.**
 
-Jomnuy is a mediator between citizens, institutions and government data on the CamDX **sandbox** (synthetic data only).
+JUMNOUY is a mediator between citizens, institutions and government data on the CamDX **sandbox** (synthetic data only).
 A citizen signs in with an ID card and a PIN (with a simulated face check the first time) and shows a short-lived QR code. An institution scans it, the citizen
 approves, and only then does it receive the slice of data set for its *type*, for ten minutes. Ministry data is read on demand and never written to disk.
 
@@ -14,7 +14,7 @@ Animated data-flow diagram: [`data_flow.html`](data_flow.html) (open in any brow
 
 ```
  Citizen browser ──┐                     ┌── CamDX sandbox API (HTTPS, bearer token, read-only)
-                   ├── Jomnuy server ────┤
+                   ├── JUMNOUY server ────┤
  Institution ──────┘   FastAPI           └── SQLite: QR tokens, visits, audit, institutions
                        + RAM cache
 ```
@@ -134,7 +134,7 @@ This formula is our own prototype, not a government rule.
 
 ---
 
-## 5. Jomnuy API
+## 5. JUMNOUY API
 
 Interactive reference: `/api/docs`.
 
@@ -283,7 +283,7 @@ Limits of this prototype:
 
 ```bash
 echo 'CAMDX_TOKEN=<team token>' > .env
-./run.sh deploy start            # http://127.0.0.1:8000
+./run.sh deploy start            # http://127.0.0.1:18732
 ./run.sh dev start               # hot reload on http://127.0.0.1:8080
 .venv/bin/python scripts/smoke_test.py http://127.0.0.1:8081   # API checks, fresh database
 cd frontend && npm run e2e       # browser checks
