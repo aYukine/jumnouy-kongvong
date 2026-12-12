@@ -1,0 +1,15 @@
+# secrets
+.env
+*.env
+
+# local state
+data/
+.run/
+.venv/
+__pycache__/
+*.pyc
+
+# frontend
+node_modules/
+frontend/dist/
+.env
