@@ -37,19 +37,23 @@ A family hit by a shock should see where to go in one glance. Every rule below s
 - **Every theme has a dark twin.** Light and dark are chosen separately from the palette.
 
 ## 6. Trust, in the interface
-- Official ministry answers and our own suggestions are **never mixed**: official = solid card with the ministry named; suggestion = dashed card labelled "Suggestion".
-- No consent, no data. The consent state is always visible and one tap to revoke.
-- Every access is logged and visible to the citizen.
-- We store consent and the access log only. Ministry data is fetched, shown and dropped.
+- Show records as the ministries hold them, with the ministry named. **No suggestions or recommendations.**
+  The one computed value is the social office's priority score, and it is our own formula.
+- **No approval, no data.** A scan only asks; the citizen approves with their PIN or refuses.
+- Every visit is visible to the citizen, and one tap ends it.
+- We store access control and the access log only. Ministry data is fetched, shown and dropped.
+- Anything simulated says so on screen (the face check).
 
 ## 7. Two sides, one portal
-- **Citizen** signs in by scanning their ID card (checked against government records), then sees **only their own record**. Their home is a **rotating QR** (a new code every ~25 s). The citizen makes no data choices.
-- **Government approval decides what each type of institution receives** (12 types, e.g. health centre: HEF + IDPoor + NSSF; hospital: + health record; social office: everything incl. score; school: education; business office: owned businesses; vehicle office: vehicles; commune: residence + civil + lost reports; service counter: applications and their evidence; flood response: flood alerts in the area).
-- **Institution** (seeded accounts) signs in and sees a home with **one button: scan**. It gets its type's slice for a short visit; its screen wipes itself at the end of the visit or the moment the citizen ends it. The first institution to scan a code owns it.
-- No list of people exists anywhere in the client. The app shows data and does not recommend actions. The citizen sees every scan, and sees all of their own data (including applications, health record, residence and more).
-- Motion tells the story of help: hearts flow from institutions to a family, hands lift and hold, a scan hands help on.
-
-- Every record an institution receives carries its identifiers and references, so staff can log against the right record. The slice (which records) is limited by type; the detail is not.
+- **Citizen** signs in with their ID card (checked against government records) and a 6-digit PIN; the first time, a
+  simulated face check comes before choosing the PIN. They see **only their own record**. Home is a **rotating QR**.
+- **The institution's type decides what it asks for** (12 types); the citizen approves or refuses the whole request.
+- **Institution** (seeded accounts) has a home with **one button: scan**. After approval it sees the person as an
+  **ID card**, then its type's records, for a short visit. The screen wipes itself when the visit ends.
+  The first institution to scan a code owns it.
+- No list of people exists anywhere in the client.
+- **Internal record IDs are never shown.** Dates, amounts, plates and the ID card number are.
+- The home drawing tells the product's story: ministry records, your approval, then the institution. No text in it.
 
 ## 8. Checks before calling a screen done
 Look at it at **~390 px and ~1280 px**, in **Khmer and English**, in **light and dark**. Nothing moves, nothing overflows, every target is tappable.

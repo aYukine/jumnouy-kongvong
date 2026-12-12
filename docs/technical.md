@@ -170,7 +170,7 @@ In the table, `M` means `/{owner}/open-api/v1`; `p` is a person and `h` one of t
 |---|---|---|---|
 | `/moi/M/identity-documents?document_type=NATIONAL_ID` | MOI | Card sign-in | 1 h |
 | `/moi/M/people/{p}` | MOI | Name, card match, identity status | 1 h |
-| `/moi/M/people/{p}/identity-documents` | MOI | Identity panel | 120 s |
+| `/moi/M/people/{p}/identity-documents` | MOI | ID card shown on every approved scan; identity panel | 120 s |
 | `/moi/M/people/{p}/households` | MOI | Household coverage and shocks | 120 s |
 | `/moi/M/people/{p}/coverages`, `/households/{h}/coverages` | MOP, MOH, MLVT, MOSVY | Programme status | 120 s |
 | `/moi/M/people/{p}/payment-statuses` | MLVT | NSSF payments | 120 s |
@@ -201,7 +201,7 @@ Used owners: MOI, MOH, MOP, MLVT, MOSVY, MOEYS, MOC, MEF, MPWT. Not used by the 
 | Card sign-in | 2 |
 | Citizen core record (`/api/me`) | about 9 |
 | Citizen extra sections (`/api/me/more`) | about 18, plus 2 per business and up to a few per application |
-| Clinic scan | 0 until approved, then about 4 |
+| Clinic scan | 0 until approved, then about 5 |
 | QR refresh, status poll, institution sign-in, log, revoke | 0 (the session check may read the person record once an hour) |
 
 Calls inside a request run in parallel where independent. Repeats within the cache lifetime cost nothing, and a log line is
