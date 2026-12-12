@@ -1,108 +1,120 @@
-import { PROGRAMMES, type Coverage, type Hint, type Identity, type Profile, type ProgStatus, type Programme } from "../api";
-import { EV_ICON, HINT_ICON, ST } from "../constants";
+import type { ReactNode } from "react";
+import type { Coverage, Identity, Profile, ProgStatus, Programme } from "../api";
+import { PROGRAMMES } from "../api";
+import { EV_ICON, ST, type Tone } from "../constants";
 import { useT } from "../settings";
-import { Bang, Icon, Pill, Section } from "./ui";
+import { Bang, Icon, Meta, Pill } from "./ui";
 
-export function ProgCard({ code, d }: { code: Programme; d: ProgStatus }) {
-  const t = useT();
-  const [icon, tone] = ST[d.status] ?? ST.UNKNOWN;
+/** A titled group. Every kind of information lives in one of these, so the page reads as a few clear blocks. */
+export function Panel({ icon, title, right, why, children }: { icon: string; title: string; right?: ReactNode; why?: string; children: ReactNode }) {
   return (
-    <div className={`prog ${tone}`}>
-      <div className="row"><span className="big"><Icon n={icon} className="lg" /></span><span className="grow" /><span className="tag">{d.owner}</span></div>
-      <div className="name ell">{t(`prog.${code}`)}</div>
-      <div className="st ell">{t(`st.${d.status}`)}</div>
-      <div className="meta row">
-        {d.status !== "NONE" && <><Icon n={d.scope === "household" ? "family" : "person"} className="sm" /><span className="ell">{d.valid_until ?? ""}</span></>}
-      </div>
+    <section className="panel">
+      <div className="panel-h"><Icon n={icon} /><span className="grow ell">{title}</span>{right}{why && <Bang hint={why} />}</div>
+      {children}
+    </section>
+  );
+}
+
+/** One line inside a panel: [icon] name / small detail ........ status. */
+export function Row({ icon, tone = "grey", title, sub, extra, right }: { icon: string; tone?: Tone; title: ReactNode; sub?: ReactNode; extra?: ReactNode; right?: ReactNode }) {
+  return (
+    <div className="lrow">
+      <span className={`lic ${tone}`}><Icon n={icon} /></span>
+      <div className="grow wraps"><div className="strong">{title}</div>{sub && <div className="small muted ell">{sub}</div>}{extra && <div className="row wrap tight">{extra}</div>}</div>
+      {right}
     </div>
   );
 }
 
 const present = (cov: Coverage) => PROGRAMMES.filter(c => cov[c]);
+export const activeCount = (cov: Coverage) => present(cov).filter(c => cov[c]!.status === "ELIGIBLE").length;
 
-export const ProgGrid = ({ cov }: { cov: Coverage }) => (
-  <div className={`progs ${present(cov).length < 3 ? "few" : ""}`}>{present(cov).map(c => <ProgCard key={c} code={c} d={cov[c]!} />)}</div>
-);
+const POOR: Programme[] = ["IDPOOR", "HEF", "FAMILY_PACKAGE"];
+type Pay = { status: string; amount?: string; currency?: string };
 
-export function ProtBar({ cov }: { cov: Coverage }) {
-  const list = present(cov);
-  const n = list.filter(c => cov[c]!.status === "ELIGIBLE").length;
-  return (
-    <div className="row">
-      <div className="bar grow" role="img" aria-label={`${n}/${list.length}`}>
-        {list.map(c => <i key={c} className={cov[c]!.status === "ELIGIBLE" ? "teal" : cov[c]!.status === "PENDING" ? "amber" : ""} />)}
-      </div>
-      <strong>{n}/{list.length}</strong>
-    </div>
-  );
-}
-
-/** Big single-programme banner (e.g. HEF for a clinic, IDPoor for the planning office). */
-export function StatusBanner({ code, d }: { code: Programme; d: ProgStatus }) {
+function ProgRow({ code, d }: { code: Programme; d: ProgStatus }) {
   const t = useT();
   const [icon, tone] = ST[d.status] ?? ST.UNKNOWN;
   return (
-    <div className={`prog banner ${tone}`}>
-      <span className="big"><Icon n={icon} className="xl" /></span>
-      <div className="grow"><div className="name">{t(`prog.${code}`)}</div><div className="st">{t(`st.${d.status}`)}</div></div>
-      <span className="tag">{d.owner}</span>
-    </div>
+    <Row icon={icon} tone={tone} title={t(`prog.${code}`)}
+      sub={d.status === "NONE" ? t("st.NONE") : <><Icon n={d.scope === "household" ? "family" : "person"} className="sm" /> {d.valid_until ?? ""}</>}
+      extra={<Meta items={[d.basis && t(`bas.${d.basis}`), d.assessed_on && t("cov.assessed", { d: d.assessed_on })]} />}
+      right={<><span className="tag">{d.owner}</span><Pill icon={icon} tone={tone}>{t(`st.${d.status}`)}</Pill></>} />
   );
 }
 
-export function HintCard({ h }: { h: Hint }) {
+function PayRow({ p }: { p: Pay }) {
   const t = useT();
+  const paid = p.status === "PAID";
+  const cur = p.currency ? (t(`cur.${p.currency}`) === `cur.${p.currency}` ? p.currency : t(`cur.${p.currency}`)) : "";
   return (
-    <div className={`hint ${h.level}`}>
-      <span className="hi"><Icon n={HINT_ICON[h.code] ?? "bulb"} /></span>
-      <strong className="grow ell">{t(`h.${h.code}`)}</strong>
-      {h.shock && <Pill icon={EV_ICON[h.shock] ?? "other"} tone="grey">{t(`ev.${h.shock}`)}</Pill>}
-      <Bang hint={`h.${h.code}.why`} title={t(`h.${h.code}`)} />
-    </div>
+    <Row icon="pay" tone={paid ? "teal" : "amber"} title={t("payment")} sub={p.amount ? `${Number(p.amount).toLocaleString()} ${cur}`.trim() : t("none")}
+      right={<Pill icon={paid ? "check" : "clock"} tone={paid ? "teal" : "amber"}>{t(`pay.${p.status}`)}</Pill>} />
   );
 }
 
-const Locked = ({ f }: { f: string }) => { const t = useT(); return <div className="row"><Pill icon="lock" tone="grey">{`${t(`f.${f}`)} · ${t("locked")}`}</Pill></div>; };
-
-function IdentityRow({ id }: { id: Identity }) {
+/** Two groups: assessed support for poor households, and ONE NSSF box (the membership row, then payment rows,
+ *  because NSSF is something you pay into). `payments === undefined` means "not shared"; `[]` means "none". */
+export function ProgPanel({ cov, payments }: { cov: Coverage; payments?: Pay[] }) {
   const t = useT();
+  const poor = POOR.filter(c => cov[c]);
+  const nssf = cov.NSSF;
+  const active = poor.filter(c => cov[c]!.status === "ELIGIBLE").length;
   return (
     <>
-      <Section icon="card" title={t("idrisk")} />
-      <div className="row wrap">
-        {id.docs.map((x, i) => (
-          <Pill key={i} icon={x.status === "VALID" ? "check" : "warn"} tone={x.status === "VALID" ? "teal" : "amber"}>
-            {`${t(`doc.${x.type}`)} · ${t(`doc.${x.status}`)}`}
-          </Pill>
-        ))}
-      </div>
+      {poor.length > 0 && (
+        <Panel icon="family" title={t("grp.poor")} right={<Pill icon="check" tone={active ? "teal" : "grey"}>{`${active}/${poor.length}`}</Pill>} why="grp.poor.why">
+          <div className="lrows">{poor.map(c => <ProgRow key={c} code={c} d={cov[c]!} />)}</div>
+        </Panel>
+      )}
+      {(nssf || payments !== undefined) && (
+        <Panel icon="job" title={t("prog.NSSF")} why="grp.ins.why">
+          <div className="lrows">
+            {nssf && <ProgRow code="NSSF" d={nssf} />}
+            {payments?.map((p, i) => <PayRow key={i} p={p} />)}
+            {payments?.length === 0 && <Row icon="pay" title={t("payment")} sub={t("none")} />}
+          </div>
+        </Panel>
+      )}
     </>
   );
 }
 
-/** Everything we can show about a profile, honouring which consent fields were granted. */
-export function Detail({ d }: { d: Profile }) {
+export function ShocksPanel({ shocks, referrals }: { shocks?: { id: string; type: string; date: string; source_ref?: string }[]; referrals?: { id?: string; status: string; priority: string; shock_event_id?: string }[] }) {
   const t = useT();
-  const g = new Set(d.granted);
+  if (!shocks) return null;
+  return (
+    <Panel icon="flood" title={t("shocks")} right={<Pill icon="warn" tone={shocks.length ? "amber" : "grey"}>{shocks.length}</Pill>}>
+      <div className="lrows">
+        {shocks.length ? shocks.map(s => <Row key={s.id} icon={EV_ICON[s.type] ?? "other"} tone="amber" title={t(`ev.${s.type}`)} sub={s.date} />) : <Row icon="check" title={t("none")} />}
+        {referrals?.map((r, i) => <Row key={i} icon="cases" title={t("referrals")} sub={t(`lv.${r.priority === "HIGH" ? "high" : r.priority === "LOW" ? "low" : "mid"}`)} right={<Pill icon="check" tone="grey">{t(`ref.${r.status}`)}</Pill>} />)}
+      </div>
+    </Panel>
+  );
+}
+
+export function IdentityPanel({ id }: { id?: Identity }) {
+  const t = useT();
+  if (!id) return null;
+  const bad = id.docs.filter(d => d.status !== "VALID").length;
+  return (
+    <Panel icon="card" title={t("idrisk")} right={bad ? <Pill icon="warn" tone="amber">{bad}</Pill> : <Pill icon="check" tone="teal">{t("idstat.VERIFIED")}</Pill>}>
+      <div className="lrows">
+        {id.docs.map((d, i) => <Row key={i} icon={d.status === "VALID" ? "card" : "warn"} tone={d.status === "VALID" ? "teal" : "amber"} title={t(`doc.${d.type}`)}
+          extra={<Meta items={[d.issued_date && t("doc.issued", { d: d.issued_date }), d.expired_date && t("doc.expires", { d: d.expired_date })]} />}
+          right={<Pill icon={d.status === "VALID" ? "check" : "warn"} tone={d.status === "VALID" ? "teal" : "amber"}>{t(`doc.${d.status}`)}</Pill>} />)}
+      </div>
+    </Panel>
+  );
+}
+
+/** The citizen's own view: the same panels, in the same order. */
+export function Detail({ d }: { d: Profile }) {
   return (
     <>
-      {d.coverage && <><ProtBar cov={d.coverage} /><ProgGrid cov={d.coverage} /></>}
-      {g.has("shock") ? (
-        <>
-          <Section icon="flood" title={t("shocks")} />
-          <div className="row wrap">
-            {d.shocks?.length ? d.shocks.map(s => <Pill key={s.id} icon={EV_ICON[s.type] ?? "other"} tone="amber">{`${t(`ev.${s.type}`)} · ${s.date}`}</Pill>)
-              : <Pill icon="check" tone="grey">{t("none")}</Pill>}
-          </div>
-        </>
-      ) : <Locked f="shock" />}
-      {g.has("identity") && d.identity ? <IdentityRow id={d.identity} /> : <Locked f="identity" />}
-      {d.hints.length > 0 && (
-        <>
-          <Section icon="bulb" title={t("suggestions")} why="suggest.why" />
-          {d.hints.map(h => <HintCard key={h.code} h={h} />)}
-        </>
-      )}
+      {(d.coverage || d.payments) && <ProgPanel cov={d.coverage ?? {}} payments={d.payments} />}
+      <ShocksPanel shocks={d.shocks} />
+      <IdentityPanel id={d.identity} />
     </>
   );
 }

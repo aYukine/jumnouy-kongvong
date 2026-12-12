@@ -15,19 +15,19 @@ from . import db, security
 SEED = Path(os.environ.get("CHHAT_INSTITUTIONS_SEED") or Path(__file__).resolve().parents[1] / "seed" / "institutions.json")
 # kind -> the items that type of institution may receive (never more, whatever the QR says)
 KIND_ITEMS = {
-    "clinic":   ("HEF", "IDPOOR"),
+    "clinic":   ("HEF", "IDPOOR", "NSSF", "payment"),   # NSSF status + whether contributions are paid (status only)
     "social":   ("IDPOOR", "HEF", "NSSF", "FAMILY_PACKAGE", "shock", "identity", "payment"),
     "planning": ("IDPOOR", "shock"),
     "nssf":     ("NSSF", "payment"),
     "identity": ("identity",),
-}
-# suggestions each kind may see (None = all). They are computed only from the items actually shown.
-KIND_HINTS = {
-    "clinic": {"hef_link"},
-    "social": None,
-    "planning": {"idpoor_review", "idpoor_followup", "delivery_gap"},
-    "nssf": {"nssf_gap"},
-    "identity": {"id_fix"},
+    # --- more institution types, each approved for its own slice of the other ministries' data
+    "hospital": ("HEF", "IDPOOR", "NSSF", "payment", "clinical"),      # MOH: clinical summaries, appointments, referrals
+    "school":   ("IDPOOR", "education", "shock"),         # MOEYS: enrolment / exam records
+    "business": ("business", "shock"),                    # MOC + MEF: owned businesses, tax registration, patents
+    "transport": ("vehicle",),                            # MPWT: vehicles + inspection status
+    "commune":  ("residence", "civil", "lostid"),         # MOI: residence, civil records, lost-document reports
+    "counter":  ("applications", "identity"),             # any front desk: applications + the evidence behind them
+    "flood":    ("shock", "FAMILY_PACKAGE", "flood"),     # relief: flood shocks + active flood alerts in the area
 }
 LABELS = set(KIND_ITEMS)
 

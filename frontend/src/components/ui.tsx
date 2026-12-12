@@ -27,7 +27,7 @@ export function Bang({ hint, title }: { hint: string; title?: string }) {
 
 export const Head = ({ title, line, extra }: { title: string; line: string; extra?: ReactNode }) => (
   <div className="page-head">
-    <div className="row"><h1 className="grow ell">{title}</h1>{extra}</div>
+    <div className="row"><h1 className="grow wraps">{title}</h1>{extra}</div>
     <p className="line">{line}</p>
   </div>
 );
@@ -58,8 +58,14 @@ export function PersonRow({ person, right }: { person: Person; right?: ReactNode
   return (
     <div className="row">
       <Avatar person={person} />
-      <div className="grow"><div className="ell strong">{pname(person, lang)}</div><div className="small muted ell">{person.id}</div></div>
+      <div className="grow"><div className="ell strong">{pname(person, lang)}</div></div>
       {right}
     </div>
   );
 }
+
+/** A record's small facts (basis, dates) as one wrapping line. Internal record IDs are never shown. */
+export const Meta = ({ items }: { items: (string | null | undefined | false)[] }) => {
+  const list = items.filter(Boolean) as string[];
+  return list.length ? <span className="small muted wraps">{list.join(" · ")}</span> : null;
+};

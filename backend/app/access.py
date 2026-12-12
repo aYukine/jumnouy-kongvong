@@ -6,7 +6,7 @@
 import uuid
 
 from . import camdx, db
-from .config import FIELDS
+from .config import ALL_FIELDS
 
 
 class Denied(Exception):
@@ -21,7 +21,7 @@ class Session:
 
     @classmethod
     def self_view(cls, person_id: str) -> "Session":
-        return cls(person_id, "citizen", "self-view", set(FIELDS), silent=True)
+        return cls(person_id, "citizen", "self-view", set(ALL_FIELDS), silent=True)
 
     def has(self, field: str) -> bool:
         return field in self.granted

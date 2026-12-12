@@ -1,11 +1,11 @@
 """Request/response models (the API contract; also what /api/docs shows)."""
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
 FieldName = Literal["coverage", "shock", "identity", "payment"]
 Level = Literal["high", "mid", "low"]
-Kind = Literal["clinic", "social", "planning", "nssf", "identity"]  # decides what the institution receives
+Kind = Literal["clinic", "social", "planning", "nssf", "identity", "hospital", "school", "business", "transport", "commune", "counter", "flood"]  # decides what the institution receives
 
 
 # ---------------------------------------------------------------- auth
@@ -58,6 +58,10 @@ class ProgStatus(BaseModel):
     valid_until: str | None = None
     record: str | None = None
     scope: str | None = None
+    # only for the institution that needs them to make a record (NSSF office)
+    program_record_ref: str | None = None
+    assessed_on: str | None = None
+    basis: str | None = None
 
 
 class Shock(BaseModel):
@@ -65,11 +69,14 @@ class Shock(BaseModel):
     type: str
     date: str
     area_id: str
+    source_ref: str | None = None
 
 
 class Referral(BaseModel):
     status: str
     priority: str
+    id: str | None = None
+    shock_event_id: str | None = None
 
 
 class Area(BaseModel):
@@ -81,6 +88,10 @@ class Area(BaseModel):
 class Doc(BaseModel):
     type: str
     status: str
+    id: str | None = None
+    document_ref: str | None = None
+    issued_date: str | None = None
+    expired_date: str | None = None
 
 
 class Identity(BaseModel):
@@ -91,12 +102,10 @@ class Identity(BaseModel):
 class Payment(BaseModel):
     program: str
     status: str
-
-
-class Hint(BaseModel):
-    code: str
-    level: Level
-    shock: str | None = None
+    id: str | None = None
+    amount: str | None = None
+    currency: str | None = None
+    payment_ref: str | None = None
 
 
 class Profile(BaseModel):
@@ -110,9 +119,6 @@ class Profile(BaseModel):
     area: Area | None = None
     identity: Identity | None = None
     payments: list[Payment] | None = None
-    hints: list[Hint]
-    score: int
-    level: Level
 
 
 # ---------------------------------------------------------------- the rotating QR
@@ -125,7 +131,24 @@ class ScanIn(BaseModel):
     code: Annotated[str, StringConstraints(min_length=4, max_length=200)]
 
 
-class ScanOut(BaseModel):
+class Sections(BaseModel):
+    """Sections beyond coverage/shocks/ID/payments (see extras.py). A citizen gets all of them; an institution only those its type is approved for."""
+    education: list[dict[str, Any]] | None = None
+    clinical: dict[str, Any] | None = None
+    business: list[dict[str, Any]] | None = None
+    vehicles: list[dict[str, Any]] | None = None
+    residences: list[dict[str, Any]] | None = None
+    civil: dict[str, Any] | None = None
+    lostid: list[dict[str, Any]] | None = None
+    applications: list[dict[str, Any]] | None = None
+    flood: dict[str, Any] | None = None
+
+
+class MoreOut(Sections):
+    """The citizen's own extra data."""
+
+
+class ScanOut(Sections):
     """What this TYPE of institution is approved to see. `share.expires_at` is the end of the visit window (the lifeline)."""
     kind: Kind
     institution: InstitutionOut
@@ -138,7 +161,6 @@ class ScanOut(BaseModel):
     households: int | None = None
     identity: Identity | None = None
     payments: list[Payment] | None = None
-    hints: list[Hint] = []
     score: int | None = None
     level: Level | None = None
 

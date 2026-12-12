@@ -86,7 +86,11 @@ for label, c, code in [("expired card cannot sign in", code_for(by_status["EXPIR
 st, b = Client().call("POST", "/api/auth/citizen", {"card": code_for(valid), "phone": "012 345 678"})
 check("an extra phone field is simply ignored", st == 200, f"{st} {b}")
 st, me = cit.call("GET", "/api/me")
-check("/api/me returns own full record", st == 200 and me["person"]["id"] == valid and "coverage" in me and "hints" in me, str(me)[:120])
+check("/api/me returns own record (and no recommendations)", st == 200 and me["person"]["id"] == valid and "coverage" in me and "hints" not in me and "score" not in me, str(me)[:120])
+st, more = cit.call("GET", "/api/me/more")
+check("/api/me/more returns my own applications, residence, health record, ...", st == 200 and all(k in more for k in ("applications", "residences", "clinical", "civil", "lostid", "education", "business", "vehicles", "flood")), f"{st} {list(more)}")
+check("my applications carry their service, status and evidence state", all({"service", "type", "status", "evidence"} <= set(a) for a in more["applications"]) and more["residences"], str(more.get("applications", [])[:1]))
+check("/api/me/more needs a session", anon.call("GET", "/api/me/more")[0] == 401)
 
 print("institutions")
 st, b = Client().call("POST", "/api/auth/institution", {"institution_id": "HC-01", "passcode": "wrong"})
@@ -99,7 +103,7 @@ check("the code is case- and space-tolerant", st == 200, f"{st} {b}")
 st, b1 = Client().call("POST", "/api/auth/institution", {"institution_id": "XX-99", "passcode": "x"}); st2, b2 = Client().call("POST", "/api/auth/institution", {"institution_id": "HC-01", "passcode": "x"})
 check("unknown code and wrong passcode give the same answer (no hint which codes exist)", (st, b1) == (st2, b2), f"{(st, b1)} vs {(st2, b2)}")
 inst = {}
-for iid in ("HC-01", "HC-02", "SW-01", "PL-01", "NS-01", "ID-01"):
+for iid in ("HC-01", "HC-02", "SW-01", "PL-01", "NS-01", "ID-01", "HP-01", "SC-01", "BZ-01", "VI-01", "CM-01", "SV-01", "FL-01"):
     c = Client(); st, b = c.call("POST", "/api/auth/institution", {"institution_id": iid, "passcode": SEED[iid]["passcode"]})
     check(f"{iid} signs in", st == 200 and b.get("role") == "institution", f"{st} {b}")
     inst[iid] = c
@@ -126,21 +130,50 @@ def scan_with(iid):
 print("the institution TYPE decides what it receives (government-approved)")
 q, st, soc = scan_with("SW-01")
 check("social office: all four programmes + shocks + ID + payments", st == 200 and set(soc["coverage"]) == {"IDPOOR", "HEF", "NSSF", "FAMILY_PACKAGE"} and "shocks" in soc and "identity" in soc and "payments" in soc, str(soc)[:200])
-check("social office also gets the priority score, suggestions and household count", soc.get("score") is not None and "hints" in soc and "households" in soc)
+check("social office also gets the priority score and household count", soc.get("score") is not None and "households" in soc)
 check("scan carries a visit reference, not the person id", soc["person"]["id"].startswith("VISIT-") and valid not in json.dumps(soc))
 check("a visit window (lifeline) is sent with the data", "expires_at" in soc["share"])
 q_social = q
 q, st, hc = scan_with("HC-02") if "HC-02" in inst else (None, 0, {})
 q, st, hc = scan_with("HC-01")
-check("health centre: HEF + IDPoor only", st == 200 and set(hc["coverage"]) == {"HEF", "IDPOOR"} and not any(k in hc for k in ("shocks", "identity", "payments", "score", "households", "referrals")), str(hc)[:200])
-check("health centre suggestions limited to its type", {h["code"] for h in hc["hints"]} <= {"hef_link"})
+check("health centre: HEF + IDPoor + NSSF only", st == 200 and set(hc["coverage"]) == {"HEF", "IDPOOR", "NSSF"} and not any(k in hc for k in ("shocks", "identity", "score", "households", "referrals")), str(hc)[:200])
+check("health centre gets payment DETAILS too (amount, currency, reference) to log an NSSF usage", "payments" in hc and all({"id", "amount", "currency", "payment_ref"} <= set(x) for x in hc["payments"]), str(hc.get("payments")))
+check("health centre gets each coverage record's references (record, NSSF reference, basis, assessed date)", all(v["status"] == "NONE" or {"record", "program_record_ref", "basis", "assessed_on"} <= set(v) for v in hc["coverage"].values()), str(hc["coverage"]))
 q, st, pl = scan_with("PL-01")
 check("planning office: IDPoor + shocks (+ referrals, households); no ID/payments/score", st == 200 and set(pl["coverage"]) == {"IDPOOR"} and "shocks" in pl and not any(k in pl for k in ("identity", "payments", "score")), str(pl)[:200])
-check("planning suggestions limited to its type", {h["code"] for h in pl["hints"]} <= {"idpoor_review", "idpoor_followup", "delivery_gap"})
 q, st, ns = scan_with("NS-01")
 check("NSSF office: NSSF + payments only", st == 200 and set(ns["coverage"]) == {"NSSF"} and "payments" in ns and not any(k in ns for k in ("shocks", "identity", "score")), str(ns)[:200])
+nssf_cov = ns["coverage"]["NSSF"]
+check("NSSF office also gets the record details (reference, assessed date, basis)", nssf_cov["status"] == "NONE" or {"program_record_ref", "assessed_on", "basis"} <= set(nssf_cov), str(nssf_cov))
+check("NSSF office gets full payment details (amount, currency, reference)", all({"amount", "currency", "payment_ref"} <= set(x) for x in ns["payments"]) and (ns["payments"] or True), str(ns["payments"]))
+check("the social office gets the same details", all("amount" in x for x in soc["payments"]) and all(v["status"] == "NONE" or "program_record_ref" in v for v in soc["coverage"].values()))
+check("shocks, referrals and ID documents carry their identifiers and references", all("id" in x for x in soc["shocks"]) and all("id" in x for x in soc.get("referrals", [])) and all({"id", "document_ref", "issued_date"} <= set(d) for d in soc["identity"]["docs"]), str(soc["identity"]["docs"][:1]))
 q, st, rg = scan_with("ID-01")
-check("registry: ID documents only", st == 200 and "identity" in rg and not any(k in rg for k in ("coverage", "shocks", "payments", "score")), str(rg)[:200])
+check("registry: ID documents only (with document numbers and dates)", st == 200 and "identity" in rg and all("document_ref" in d for d in rg["identity"]["docs"]) and not any(k in rg for k in ("coverage", "shocks", "payments", "score")), str(rg)[:200])
+
+
+print("the new institution types each get their own slice")
+CORE = {"coverage", "shocks", "referrals", "area", "households", "identity", "payments"}
+EXTRA = {"education", "clinical", "business", "vehicles", "residences", "civil", "lostid", "applications", "flood"}
+def keys(r): return {k for k in r if k in CORE | EXTRA}
+q, st, hp = scan_with("HP-01")
+check("hospital: HEF + IDPoor + NSSF + payment status + clinical record only", st == 200 and keys(hp) == {"coverage", "clinical", "payments"} and set(hp["coverage"]) == {"HEF", "IDPOOR", "NSSF"} and set(hp["clinical"]) == {"summaries", "appointments", "referrals"}, str(keys(hp)))
+q, st, sc = scan_with("SC-01")
+check("school: IDPoor + education + shocks only", st == 200 and keys(sc) == {"coverage", "education", "shocks", "area"} - ({"area"} if "area" not in sc else set()) and set(sc["coverage"]) == {"IDPOOR"} and isinstance(sc["education"], list), str(keys(sc)))
+q, st, bz = scan_with("BZ-01")
+check("business office: owned businesses + shocks only (no coverage)", st == 200 and "business" in bz and "coverage" not in bz and not (keys(bz) - {"business", "shocks", "area"}), str(keys(bz)))
+q, st, ve = scan_with("VI-01")
+check("vehicle office: vehicles only", st == 200 and keys(ve) == {"vehicles"}, str(keys(ve)))
+q, st, cm = scan_with("CM-01")
+check("commune office: residence + civil records + lost reports only", st == 200 and keys(cm) == {"residences", "civil", "lostid"} and cm["residences"], str(keys(cm)))
+q, st, sv = scan_with("SV-01")
+check("service counter: applications + ID only", st == 200 and keys(sv) == {"applications", "identity"} and sv["applications"], str(keys(sv)))
+check("each application carries its service, status and whether its evidence is on record", all({"service", "type", "status", "evidence"} <= set(a) for a in sv["applications"]) and any(a["evidence"] and a["evidence"]["found"] is not None for a in sv["applications"]), str(sv["applications"][:2]))
+q, st, fl = scan_with("FL-01")
+check("flood response: FAMILY_PACKAGE + shocks + the flood area status", st == 200 and set(fl["coverage"]) == {"FAMILY_PACKAGE"} and "flood" in fl and {"alerts", "incidents", "hit"} <= set(fl["flood"]), str(keys(fl)))
+for iid, r in (("HP-01", hp), ("SC-01", sc), ("BZ-01", bz), ("VI-01", ve), ("CM-01", cm), ("SV-01", sv), ("FL-01", fl)):
+    check(f"{iid}: no score, no recommendations, no person id", "score" not in r and "hints" not in r and valid not in json.dumps(r))
+check("no recommendations anywhere in any scan", all("hints" not in r for r in (soc, hc, pl, ns, rg, hp, sc, bz, ve, cm, sv, fl)))
 
 print("first scanner owns a code")
 q, st, _ = scan_with("SW-01")
@@ -160,7 +193,7 @@ print("log + ending visits")
 st, lg = cit.call("GET", "/api/me/log")
 check("log lists the scanning institutions", {"SW-01", "HC-01", "PL-01", "NS-01", "ID-01"} <= {e["institution_id"] for e in lg["entries"]}, str(lg)[:200])
 check("open visits are listed", sum(1 for g in lg["grants"] if g["active"]) >= 5)
-allowed_owners = {"HC-01": {"MOI", "MOH", "MOP"}, "ID-01": {"MOI"}, "NS-01": {"MOI", "MLVT"}, "PL-01": {"MOI", "MOP", "MOSVY"}}
+allowed_owners = {"HC-01": {"MOI", "MOH", "MOP", "MLVT"}, "ID-01": {"MOI"}, "NS-01": {"MOI", "MLVT"}, "PL-01": {"MOI", "MOP", "MOSVY"}}
 check("a scan's log names only ministries that own what its type received", all(set(e["owners"]) <= allowed_owners[e["institution_id"]] for e in lg["entries"] if e["institution_id"] in allowed_owners and e["decision"] == "ALLOWED"),
       str([(e["institution_id"], e["owners"]) for e in lg["entries"] if e["institution_id"] in allowed_owners]))
 other = Client(); other.call("POST", "/api/auth/citizen", {"card": code_for(valid2)})

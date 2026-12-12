@@ -35,3 +35,5 @@ settings = Settings(token=_load_token())
 PROGRAMMES = ("IDPOOR", "HEF", "NSSF", "FAMILY_PACKAGE")
 PROG_OWNER = {"IDPOOR": "MOP", "HEF": "MOH", "NSSF": "MLVT", "FAMILY_PACKAGE": "MOSVY"}
 FIELDS = ("coverage", "shock", "identity", "payment")
+EXTRA_FIELDS = ("education", "clinical", "vehicle", "residence", "civil", "lostid", "business", "applications", "flood")
+ALL_FIELDS = FIELDS + EXTRA_FIELDS   # what a citizen may read about themselves

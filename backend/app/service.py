@@ -5,8 +5,9 @@ from datetime import date
 from . import camdx, card, db, security
 from .access import Session
 from .config import PROG_OWNER, PROGRAMMES
-from .institutions import KIND_HINTS, KIND_ITEMS, Institution
-from .rules import best_status, suggest
+from . import extras
+from .institutions import KIND_ITEMS, Institution
+from .rules import best_status, priority
 
 
 class AuthError(Exception):
@@ -67,8 +68,9 @@ def _area_name(area_id: str) -> dict:
         return {"id": area_id, "kh": None, "en": None}
 
 
-def build_profile(s: Session, programmes: set[str] | None = None, referrals: bool = True, advise: bool = True) -> dict:
-    """programmes: only these coverage programmes (None = all). referrals/advise: also fetch referrals / add suggestions."""
+def build_profile(s: Session, programmes: set[str] | None = None, referrals: bool = True) -> dict:
+    """programmes: only these coverage programmes (None = all). referrals: also fetch referrals.
+    Every record carries its identifiers and references (so a front desk can log against the right record)."""
     person_id = s.person_id
     person = camdx.get(f"/moi/open-api/v1/people/{person_id}")
     s.note("MOI", f"/moi/open-api/v1/people/{person_id}")
@@ -118,6 +120,9 @@ def build_profile(s: Session, programmes: set[str] | None = None, referrals: boo
         for p in (c for c in PROGRAMMES if programmes is None or c in programmes):
             d = best_status([r for r in cov if r["programme_code"] == p])
             d["owner"] = PROG_OWNER[p]
+            if d.get("record"):
+                rec = next(r for r in cov if r["id"] == d["record"])
+                d.update({"program_record_ref": rec.get("program_record_ref"), "assessed_on": rec.get("assessed_on"), "basis": rec.get("basis")})
             out["coverage"][p] = d
     if shocks is not None:
         if shocks:
@@ -125,21 +130,20 @@ def build_profile(s: Session, programmes: set[str] | None = None, referrals: boo
         if refs:
             s.note("MOSVY", "social-referrals")
         shocks.sort(key=lambda x: x["occurred_on"], reverse=True)
-        out["shocks"] = [{"id": x["id"], "type": x["event_type"], "date": x["occurred_on"], "area_id": x["area_id"]} for x in shocks]
-        out["referrals"] = [{"status": r["status"], "priority": r["priority"]} for r in refs]
+        out["shocks"] = [{"id": x["id"], "type": x["event_type"], "date": x["occurred_on"], "area_id": x["area_id"], "source_ref": x.get("source_ref")} for x in shocks]
+        out["referrals"] = [{"id": r["id"], "status": r["status"], "priority": r["priority"], "shock_event_id": r.get("shock_event_id")} for r in refs]
         if shocks:
             out["area"] = _area_name(shocks[0]["area_id"])
     if docs is not None:
         s.note("MOI", "identity-documents")
         out["identity"] = {"person_status": person.get("identity_status"),
-                           "docs": [{"type": d["document_type"], "status": d["status"]} for d in docs]}
+                           "docs": [{"type": d["document_type"], "status": d["status"], "id": d["id"], "document_ref": d.get("document_ref"),
+                                    "issued_date": d.get("issued_date"), "expired_date": d.get("expired_date")} for d in docs]}
     if pays is not None:
         if pays:
             s.note("MLVT", "payment-statuses")
-        out["payments"] = [{"program": p["program"], "status": p["status"]} for p in pays]
+        out["payments"] = [{"program": p["program"], "status": p["status"], "id": p["id"], "amount": p["amount"], "currency": p["currency"], "payment_ref": p["payment_ref"]} for p in pays]
 
-    if advise:
-        out["hints"], out["score"], out["level"] = suggest(out)
     return out
 
 
@@ -148,19 +152,30 @@ def shared_view(inst: Institution, person_id: str, grant: dict) -> dict:
     """Exactly the items this TYPE of institution is approved to receive. Nothing else is fetched, logged as read, or returned."""
     allowed = set(KIND_ITEMS[inst.kind])
     progs = allowed & set(PROGRAMMES)
-    fields = ({"coverage"} if progs else set()) | ({"shock"} if "shock" in allowed else set()) \
-        | ({"identity"} if "identity" in allowed else set()) | ({"payment"} if "payment" in allowed else set())
+    core = {"shock", "identity", "payment"} & allowed
+    more = allowed & set(extras.FETCHERS)                  # education, clinical, vehicle, residence, civil, lostid, business, applications, flood
+    fields = ({"coverage"} if progs else set()) | core | more
     rich = inst.kind in ("social", "planning")          # these two also see referrals + household count
-    prof = build_profile(Session(person_id, inst.id, "shared-qr", fields, grant["id"]), programmes=progs, referrals=rich, advise=False)
+    sess = Session(person_id, inst.id, "shared-qr", fields, grant["id"])
+    prof = build_profile(sess, programmes=progs, referrals=rich)
     out: dict = {"kind": inst.kind, "items": sorted(allowed), "person": {"id": grant["id"], "name": prof["person"]["name"], "name_kh": prof["person"]["name_kh"]}}
     for k in ("coverage", "shocks", "area", "identity", "payments") + (("referrals",) if rich else ()):
         if k in prof:
             out[k] = prof[k]
+    out.update(extras.fetch(sess, more, {"shocks": prof.get("shocks"), "area": prof.get("area")}))   # the type's extra sections
     if rich:
         out["households"] = prof["households"]
-    hints, score, level = suggest(out)
-    allowed_hints = KIND_HINTS[inst.kind]
-    out["hints"] = [h for h in hints if allowed_hints is None or h["code"] in allowed_hints]
-    if inst.kind == "social" and score is not None:
-        out["score"], out["level"] = score, level
+    if inst.kind == "social":
+        score, level = priority(out)
+        if score is not None:
+            out["score"], out["level"] = score, level
     return out
+
+
+def self_extras(person_id: str) -> dict:
+    """The citizen's OWN extra data (applications, health record, residence, ...). Not logged: they are the data subject."""
+    s = Session.self_view(person_id)
+    raw = s.list("shock", f"/moi/open-api/v1/people/{person_id}/shock-events")
+    shocks = sorted(({"type": x["event_type"], "area_id": x["area_id"], "date": x["occurred_on"]} for x in raw), key=lambda x: x["date"], reverse=True)
+    area = _area_name(shocks[0]["area_id"]) if shocks else None
+    return extras.fetch(s, set(extras.FETCHERS), {"shocks": shocks, "area": area})

@@ -10,6 +10,7 @@ export default defineConfig({
     host: process.env.CHHAT_HOST ?? "127.0.0.1",
     port: Number(process.env.CHHAT_PORT ?? 8080),
     strictPort: true,
+    allowedHosts: true,   // reachable by LAN IP or a tunnel hostname (dev only)
     proxy: { "/api": { target: api, changeOrigin: false } },
   },
   build: { outDir: "dist", sourcemap: false },

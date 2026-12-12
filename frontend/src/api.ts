@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 
 // ---------------------------------------------------------------- types (mirror backend/app/schemas.py)
 export type Level = "high" | "mid" | "low";
-export type Kind = "clinic" | "social" | "planning" | "nssf" | "identity";
+export type Kind = "clinic" | "social" | "planning" | "nssf" | "identity" | "hospital" | "school" | "business" | "transport" | "commune" | "counter" | "flood";
 export type Programme = "IDPOOR" | "HEF" | "NSSF" | "FAMILY_PACKAGE";
 export type FieldName = "coverage" | "shock" | "identity" | "payment";
 export const PROGRAMMES: Programme[] = ["IDPOOR", "HEF", "NSSF", "FAMILY_PACKAGE"];
@@ -13,23 +13,34 @@ export interface Person { id: string; name?: string | null; name_kh?: string | n
 export interface Institution { id: string; kind: Kind; name_en: string; name_kh: string; ministry: string; area_en?: string; area_kh?: string }
 export interface SessionOut { role?: "citizen" | "institution"; person?: Person; institution?: Institution }
 export interface CardOut { name: string; name_kh: string; number: string; verified: string[] }
-export interface ProgStatus { status: string; owner: string; valid_until?: string; record?: string; scope?: "household" | "person" }
+export interface ProgStatus { status: string; owner: string; valid_until?: string; record?: string; scope?: "household" | "person"; program_record_ref?: string; assessed_on?: string; basis?: string }
 export type Coverage = Partial<Record<Programme, ProgStatus>>;
-export interface Shock { id: string; type: string; date: string; area_id: string }
-export interface Hint { code: string; level: Level; shock?: string }
+export interface Shock { id: string; type: string; date: string; area_id: string; source_ref?: string }
 export interface Area { id: string; kh?: string | null; en?: string | null }
-export interface Identity { person_status?: string | null; docs: { type: string; status: string }[] }
-export interface Referral { status: string; priority: string }
-export interface Payment { program: string; status: string }
+export interface Identity { person_status?: string | null; docs: { type: string; status: string; id?: string; document_ref?: string; issued_date?: string; expired_date?: string }[] }
+export interface Referral { status: string; priority: string; id?: string; shock_event_id?: string }
+export interface Payment { program: string; status: string; id?: string; amount?: string; currency?: string; payment_ref?: string }
 export interface Profile {
   person: Person; granted: FieldName[]; households: number; coverage?: Coverage; shocks?: Shock[]; referrals?: Referral[];
-  area?: Area; identity?: Identity; payments?: Payment[]; hints: Hint[]; score: number; level: Level;
+  area?: Area; identity?: Identity; payments?: Payment[];
+}
+/** Sections beyond coverage/shocks/ID/payments. A citizen gets all of them (/api/me/more); an institution only those its type is approved for. */
+export interface Sections {
+  education?: { id?: string; exam_ref?: string; type: string; year: string; result: string; grade?: string }[];
+  clinical?: { summaries: { id?: string; facility_id?: string; date: string; vaccination?: string; allergies?: string; blood_group?: string; follow_up_on?: string }[]; appointments: { id?: string; time: string; status: string }[]; referrals: { id?: string; status: string }[] };
+  business?: { id?: string; registration?: string; name: string; status: string; activity_en?: string; activity_kh?: string; tax: { id?: string; tin?: string; status: string }[]; patents: { id?: string; tin?: string; year: number; status: string; valid_until: string }[] }[];
+  vehicles?: { id?: string; registration_ref?: string; vin?: string; type: string; status: string; plate?: string; brand?: string; model?: string; inspection?: string; inspection_expires?: string }[];
+  residences?: { id?: string; household_id?: string; status: string; since: string; until?: string; area: Area }[];
+  civil?: { records: { id?: string; certificate_ref?: string; type: string; status: string; registered_on?: string }[]; births: { id?: string; birth_date: string; status: string }[] };
+  lostid?: { id?: string; document_id?: string; status: string; reported_at: string }[];
+  applications?: { id?: string; service_id?: string; related_record_id?: string; service: string; type: string; status: string; submitted_at: string; evidence?: { type: string; found: boolean | null } }[];
+  flood?: { area?: Area; hit: boolean; alerts: { id?: string; title: string; severity: string; starts_at: string }[]; incidents: { id?: string; status: string; severity: string }[] };
 }
 /** What this TYPE of institution is approved to receive; `share.expires_at` is the end of the visit window (the lifeline). */
-export interface ScanOut {
+export interface ScanOut extends Sections {
   kind: Kind; institution: Institution; share: { id: string; expires_at: string; items: ItemName[] }; person: Person;
   coverage?: Coverage; shocks?: Shock[]; referrals?: Referral[]; area?: Area; households?: number;
-  identity?: Identity; payments?: Payment[]; hints: Hint[]; score?: number; level?: Level;
+  identity?: Identity; payments?: Payment[]; score?: number; level?: Level;
 }
 export interface LogEntry { ts: string; institution_id: string; kind?: Kind; name_en: string; name_kh: string; purpose: string; owners: string[]; decision: string; calls: number }
 export interface GrantRow { id: string; institution_id: string; kind?: Kind; name_en: string; name_kh: string; created_at: string; expires_at: string; active: boolean }
@@ -79,6 +90,7 @@ export function useLogout() {
 
 // ---------------------------------------------------------------- citizen (own data only)
 export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => request<Profile>("/api/me"), retry: noRetry });
+export const useMore = () => useQuery({ queryKey: ["more"], queryFn: () => request<Sections>("/api/me/more"), staleTime: 30_000, retry: noRetry });
 export const useMyLog = () => useQuery({ queryKey: ["log"], queryFn: () => request<LogOut>("/api/me/log"), staleTime: 0, retry: noRetry });
 /** The QR rotates: a fresh code is fetched on a timer; the old one dies server-side after QR_TTL. */
 export const QR_REFRESH_MS = 25_000;

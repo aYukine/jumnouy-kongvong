@@ -88,7 +88,7 @@ try {
   const r1 = await text(sw);
   check("shows all four programmes, shocks, ID and payments", ["IDPoor", "HEF", "NSSF", "Family Package", "Shocks", "National ID", "Payments"].every(x => r1.includes(x)), r1.slice(0, 300));
   check("also shows the priority score", !!(await sw.$(".score")));
-  check("a countdown to the end of the visit is shown", /\d\d:\d\d left/.test(r1));
+  check("a countdown to the end of the visit is shown", /\b\d\d:\d\d\b/.test(r1));
   check("result is not stored (nothing in local/session storage)", await sw.evaluate(() => !JSON.stringify({ ...localStorage, ...sessionStorage }).includes("PICH")));
 
   console.log("first scanner owns a code");
@@ -107,12 +107,12 @@ try {
   await sw.click(".scan-tile"); await upload(sw, qrFile);
   check("the code that was on screen no longer works", (await toastOf(sw, "not valid or expired")).includes("not valid or expired"));
 
-  console.log("health centre (its type sees HEF + IDPoor only)");
+  console.log("health centre (its type sees HEF + IDPoor + NSSF only)");
   await go(cit, "/"); await snap();
   await scan(hc); await scanResult(hc, "PICH Bopha", "health centre scans a fresh QR");
   const r2 = await text(hc);
-  check("shows HEF + IDPoor", r2.includes("HEF") && r2.includes("IDPoor"), r2.slice(0, 200));
-  check("does NOT show NSSF, Family Package, shocks, ID, payments or a score", !["NSSF", "Family Package", "Shocks", "National ID", "Payments"].some(x => r2.includes(x)) && !(await hc.$(".score")), r2.slice(0, 300));
+  check("shows HEF + IDPoor + NSSF", r2.includes("HEF") && r2.includes("IDPoor") && r2.includes("NSSF"), r2.slice(0, 200));
+  check("does NOT show Family Package, shocks, ID, payments or a score", !["Family Package", "Shocks", "National ID", "Payments"].some(x => r2.includes(x)) && !(await hc.$(".score")), r2.slice(0, 300));
 
   console.log("the QR rotates");
   await go(cit, "/"); await cit.waitForSelector(".qr-svg svg"); const first = await qrHtml();

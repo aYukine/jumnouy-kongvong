@@ -16,7 +16,7 @@ from .config import settings
 _cache: dict[str, tuple[float, dict]] = {}
 _lock = threading.Lock()
 LONG_TTL = 3600          # reference data that rarely changes (ID list, people, areas)
-_REFERENCE = ("/identity-documents?document_type=NATIONAL_ID", "/open-api/v1/people?", "/geo-areas/")
+_REFERENCE_RE = re.compile(r"(/identity-documents\?document_type=NATIONAL_ID|/open-api/v1/people\?|/people/PERSON-\d{4}$|/geo-areas/GEO-AREA-\d{4}$|/service-definitions\?)")
 calls = {"upstream": 0, "cache_hits": 0}   # a line is logged every 25 upstream calls
 
 
@@ -28,7 +28,7 @@ def get(path: str, **params) -> dict:
     qs = urllib.parse.urlencode(params, safe="[],:")
     url = f"{settings.camdx_base}{path}" + (f"?{qs}" if qs else "")
     now = time.time()
-    ttl = LONG_TTL if (any(k in url for k in _REFERENCE) or re.search(r"/people/PERSON-\d{4}$", url)) else settings.cache_ttl
+    ttl = LONG_TTL if _REFERENCE_RE.search(url) else settings.cache_ttl
     with _lock:
         hit = _cache.get(url)
         if hit and now - hit[0] < ttl:

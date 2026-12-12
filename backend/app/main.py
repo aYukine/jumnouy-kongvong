@@ -15,7 +15,7 @@ from .camdx import UpstreamError
 from .config import settings
 from .institutions import Institution
 from .schemas import (CardIn, CardOut, InstitutionLoginIn, InstitutionOut, LogOut,
-                      OkOut, Profile, QrOut, ScanIn, ScanOut, ScanStatus, SessionOut)
+                      MoreOut, OkOut, Profile, QrOut, ScanIn, ScanOut, ScanStatus, SessionOut)
 from .service import AuthError
 
 COOKIE = "jomnuy_session"
@@ -155,6 +155,11 @@ def me(pid: str = Depends(citizen_id)):
 def _who(actor: str):
     i = institutions.get(actor)
     return (i.kind, i.name_en, i.name_kh) if i else (None, actor, actor)
+
+
+@api.get("/me/more", response_model=MoreOut, response_model_exclude_none=True, summary="My own applications, health record, residence, civil records, ... (loaded after /me)")
+def me_more(pid: str = Depends(citizen_id)):
+    return service.self_extras(pid)
 
 
 @api.get("/me/qr", response_model=QrOut, summary="My short-lived QR code (the app asks for a new one every ~25 s)")

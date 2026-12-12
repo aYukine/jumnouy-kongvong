@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Usage: ./run.sh <dev|deploy> <start|stop|restart|status|build> [port]
+# Usage: ./run.sh <dev|deploy> <start|stop|restart|status|build> [port] [--lan]
+#
+#   --lan   listen on the local network (0.0.0.0) instead of only this machine. Plain http on a LAN address is not a
+#           "secure context": phones cannot use the camera scanner or install the app there (use a tunnel/HTTPS for that).
 #
 #   e.g.   ./run.sh deploy start          # builds + serves on :8000
 #          ./run.sh deploy restart 9000   # rebuild + serve on :9000 (point your tunnel at it)
@@ -20,7 +23,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RUN="$ROOT/.run"
 VENV="$ROOT/.venv"
 FE="$ROOT/frontend"
-usage() { echo "Usage: $0 <dev|deploy> <start|stop|restart|status|build> [port]" >&2; exit 2; }
+ARGS=(); for a in "$@"; do if [ "$a" = "--lan" ]; then LAN=1; else ARGS+=("$a"); fi; done
+set -- "${ARGS[@]}"
+usage() { echo "Usage: $0 <dev|deploy> <start|stop|restart|status|build> [port] [--lan]" >&2; exit 2; }
 [ $# -ge 2 ] && [ $# -le 3 ] || usage
 MODE="$1"; ACTION="$2"
 if [ -n "${3:-}" ]; then
@@ -33,6 +38,9 @@ case "$MODE" in
   deploy) DEF_PORT=8000; DEF_DB="$ROOT/data/app.db" ;;
   *) usage ;;
 esac
+if [ -n "${LAN:-}" ]; then export CHHAT_HOST=0.0.0.0 CHHAT_BIND=0.0.0.0; fi
+lan_ip() { hostname -I 2>/dev/null | awk '{print $1}'; }
+shown() { local h="${1:-127.0.0.1}"; [ "$h" = 0.0.0.0 ] && h="$(lan_ip)"; echo "${h:-127.0.0.1}"; }   # the address to print/open
 export CHHAT_MODE="$MODE"
 export CHHAT_HOST="${CHHAT_HOST:-127.0.0.1}"
 export CHHAT_PORT="${CHHAT_PORT:-$DEF_PORT}"
@@ -108,7 +116,7 @@ docker_start() {
   local st=""
   for _ in $(seq 1 60); do
     st="$(docker inspect -f '{{.State.Health.Status}}' jomnuy 2>/dev/null || true)"
-    [ "$st" = healthy ] && { echo "  -> http://${CHHAT_BIND:-127.0.0.1}:$CHHAT_PORT"; return 0; }
+    [ "$st" = healthy ] && { echo "  -> http://$(shown "${CHHAT_BIND:-127.0.0.1}"):$CHHAT_PORT"; return 0; }
     [ "$st" = unhealthy ] && break
     sleep 1
   done
@@ -116,7 +124,7 @@ docker_start() {
 }
 
 # ---------------------------------------------------------------- actions
-UVICORN=("$VENV/bin/python" -m uvicorn app.main:app --app-dir "$ROOT/backend" --host "$CHHAT_HOST")
+UVICORN=("$VENV/bin/python" -m uvicorn app.main:app --app-dir "$ROOT/backend")
 
 do_start() {
   if [ "$MODE" = deploy ]; then docker_start; return; fi
@@ -124,10 +132,10 @@ do_start() {
   if [ "$MODE" = dev ]; then
     ensure_frontend
     echo "dev:"
-    spawn api uvicorn "$ROOT" "${UVICORN[@]}" --port "$API_PORT" --reload --reload-dir "$ROOT/backend"
+    spawn api uvicorn "$ROOT" "${UVICORN[@]}" --host 127.0.0.1 --port "$API_PORT" --reload --reload-dir "$ROOT/backend"
     CHHAT_API="http://127.0.0.1:$API_PORT" spawn web vite "$FE" ./node_modules/.bin/vite
     wait_http "http://127.0.0.1:$API_PORT/api/docs" api && wait_http "http://$CHHAT_HOST:$CHHAT_PORT/" web
-    echo "  -> http://$CHHAT_HOST:$CHHAT_PORT   (API docs: http://127.0.0.1:$API_PORT/api/docs)"
+    echo "  -> http://$(shown "$CHHAT_HOST"):$CHHAT_PORT   (API docs: http://127.0.0.1:$API_PORT/api/docs; the API itself stays private)"
   fi
 }
 do_stop() {
