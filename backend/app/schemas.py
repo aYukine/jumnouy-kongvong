@@ -3,39 +3,26 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
-PERSON_PATTERN = r"^PERSON-[0-9]{4}$"
-PersonId = Annotated[str, StringConstraints(pattern=PERSON_PATTERN)]
 FieldName = Literal["coverage", "shock", "identity", "payment"]
-Mode = Literal["self", "clinic", "assisted"]
+Level = Literal["high", "mid", "low"]
+Kind = Literal["clinic", "social", "planning", "nssf", "identity"]  # a label for the UI only
 
 
-class ConsentIn(BaseModel):
-    person_id: PersonId
-    mode: Mode = "self"
-    fields: list[FieldName] = Field(min_length=1)
+# ---------------------------------------------------------------- auth
+class CardIn(BaseModel):
+    card: Annotated[str, StringConstraints(min_length=10, max_length=2000)]
 
 
-class RevokeIn(BaseModel):
-    person_id: PersonId
+class CardOut(BaseModel):
+    name: str
+    name_kh: str
+    number: str                 # masked, e.g. DOC-••83
+    verified: list[str]         # which card fields matched government records
 
 
-class Created(BaseModel):
-    id: str
-
-
-class Enrolled(BaseModel):
-    enrolled: int
-
-
-class OkOut(BaseModel):
-    ok: bool = True
-
-
-class DirectoryPerson(BaseModel):
-    id: str
-    name: str | None = None
-    name_kh: str | None = None
-    event: str
+class InstitutionLoginIn(BaseModel):
+    institution_id: Annotated[str, StringConstraints(max_length=16)]
+    passcode: Annotated[str, StringConstraints(max_length=100)]
 
 
 class Person(BaseModel):
@@ -44,12 +31,27 @@ class Person(BaseModel):
     name_kh: str | None = None
 
 
-class ConsentRef(BaseModel):
-    id: str | None = None
-    expires_at: str | None = None
-    mode: str | None = None
+class InstitutionOut(BaseModel):
+    id: str
+    kind: Kind
+    name_en: str
+    name_kh: str
+    ministry: str
+    area_en: str = ""
+    area_kh: str = ""
 
 
+class SessionOut(BaseModel):
+    role: Literal["citizen", "institution"] | None = None
+    person: Person | None = None
+    institution: InstitutionOut | None = None
+
+
+class OkOut(BaseModel):
+    ok: bool = True
+
+
+# ---------------------------------------------------------------- profile pieces
 class ProgStatus(BaseModel):
     status: str
     owner: str
@@ -93,15 +95,15 @@ class Payment(BaseModel):
 
 class Hint(BaseModel):
     code: str
-    level: Literal["high", "mid", "low"]
+    level: Level
     shock: str | None = None
 
 
 class Profile(BaseModel):
+    """A citizen's own record (everything)."""
     person: Person
     granted: list[str]
-    consent: ConsentRef
-    households: list[str]
+    households: int = 0
     coverage: dict[str, ProgStatus] | None = None
     shocks: list[Shock] | None = None
     referrals: list[Referral] | None = None
@@ -110,40 +112,68 @@ class Profile(BaseModel):
     payments: list[Payment] | None = None
     hints: list[Hint]
     score: int
-    level: Literal["high", "mid", "low"]
+    level: Level
 
 
-class ClinicView(BaseModel):
-    """What a clinic may see: official coverage only."""
+# ---------------------------------------------------------------- shares: the citizen chooses what to show
+ItemName = Literal["IDPOOR", "HEF", "NSSF", "FAMILY_PACKAGE", "shock", "identity", "payment"]
+
+
+class CreateShareIn(BaseModel):
+    items: Annotated[list[ItemName], Field(min_length=1, max_length=7)]
+    minutes: Literal[5, 15, 60] = 15
+
+
+class BoundTo(BaseModel):
+    id: str
+    name_en: str
+    name_kh: str
+    kind: Kind | None = None
+
+
+class ShareOut(BaseModel):
+    id: str
+    code: str | None = None          # the QR content; only while the share is active
+    items: list[str]
+    created_at: str
+    expires_at: str
+    active: bool
+    bound_to: BoundTo | None = None  # the institution that scanned it first
+
+
+class ScanIn(BaseModel):
+    code: Annotated[str, StringConstraints(min_length=4, max_length=200)]
+
+
+class ScanOut(BaseModel):
+    """Exactly what the citizen chose to show, and nothing else. `share.expires_at` is the QR's lifeline."""
+    institution: InstitutionOut
+    share: dict
     person: Person
-    granted: list[str]
-    consent: ConsentRef
-    coverage: dict[str, ProgStatus]
-    hints: list[Hint]
+    coverage: dict[str, ProgStatus] | None = None
+    shocks: list[Shock] | None = None
+    area: Area | None = None
+    identity: Identity | None = None
+    payments: list[Payment] | None = None
 
 
-class AuditEntry(BaseModel):
+class ScanStatus(BaseModel):
+    active: bool
+    expires_at: str
+
+
+# ---------------------------------------------------------------- citizen: log
+class LogEntry(BaseModel):
     ts: str
-    actor: str
+    institution_id: str
+    kind: Kind | None = None
+    name_en: str
+    name_kh: str
     purpose: str
-    consent_id: str | None = None
     owners: list[str]
     decision: str
     calls: int
 
 
-class ConsentRow(BaseModel):
-    id: str
-    person_id: str
-    mode: str
-    purpose: str
-    fields: list[str]
-    created_at: str
-    expires_at: str
-    revoked_at: str | None = None
-    active: bool
-
-
-class AuditOut(BaseModel):
-    entries: list[AuditEntry]
-    consents: list[ConsentRow]
+class LogOut(BaseModel):
+    entries: list[LogEntry]

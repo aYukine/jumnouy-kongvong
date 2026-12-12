@@ -1,79 +1,60 @@
-/** Full-bleed illustrated backgrounds for the home tiles (one SVG each, anchored right, label sits left).
+/** Full-bleed illustrated backgrounds for the gateway / institution tiles (one SVG each, anchored right, label sits left).
+ *  Both tell the same story as the home scene: help is held, lifted and handed on.
  *  Colours come from the tile's --c token; every loop stops under prefers-reduced-motion. */
+
+const BOWL = "M7 27C9 46 24 55 32 55C40 55 55 46 57 27C51 40 40 47.5 32 47.5C24 47.5 13 40 7 27Z";
+const MINI_HEART = "M0 3C-6 -2 -4 -7 0 -4C4 -7 6 -2 0 3Z";
 
 const Blobs = () => (
   <>
-    <circle className="ta ta-blob ta-b1" cx="170" cy="28" r="48" />
-    <circle className="ta ta-blob ta-b2" cx="112" cy="112" r="38" />
+    <circle className="ta ta-blob ta-b1" cx="172" cy="26" r="46" />
+    <circle className="ta ta-blob ta-b2" cx="112" cy="112" r="36" />
   </>
 );
 
-function Family() {
-  const fig = (cx: number, headY: number, r: number, bx: number, by: number, bw: number, bh: number, d: string, o: number) => (
+/** Citizen: a family held in cupped hands that lift gently; hearts of support rise from the hands. */
+function Citizen() {
+  const person = (cx: number, hy: number, r: number, by: number, bh: number, o: number, d: string) => (
     <g className="ta-bob" style={{ animationDelay: d }}>
-      <circle className="ta" style={{ opacity: o }} cx={cx} cy={headY} r={r} />
-      <rect className="ta" style={{ opacity: o }} x={bx} y={by} width={bw} height={bh} rx={bw / 2} />
+      <circle className="ta" style={{ opacity: o }} cx={cx} cy={hy} r={r} />
+      <rect className="ta" style={{ opacity: o }} x={cx - r - 3} y={by} width={(r + 3) * 2} height={bh} rx={r + 3} />
     </g>
   );
   return (
     <>
       <Blobs />
-      {fig(118, 68, 8, 107, 78, 22, 32, "0s", 0.75)}
-      {fig(146, 64, 9, 134, 75, 24, 35, "-.6s", 1)}
-      {fig(172, 74, 7, 163, 82, 18, 28, "-1.2s", 0.6)}
-      <g className="ta-sway">{/* the umbrella shelters the family */}
-        <path className="ta-stroke" d="M98 48A48 30 0 0 1 194 48Q186 41 178 48Q170 41 162 48Q154 41 146 48Q138 41 130 48Q122 41 114 48Q106 41 98 48Z" />
+      {[132, 150, 168].map((x, i) => (
+        <path key={x} className="ta ta-rise" style={{ animationDelay: `${-i * 1}s` }} transform={`translate(${x} 58)`} d={MINI_HEART} />
+      ))}
+      <g className="ta-lift">
+        {person(130, 68, 6, 76, 24, 0.7, "0s")}
+        {person(150, 63, 7.500, 73, 28, 1, "-.5s")}
+        {person(170, 70, 5.500, 77, 22, 0.55, "-1s")}
+        <g transform="translate(150 92) scale(1.45) translate(-32 -41)"><path className="ta-bowl" d={BOWL} /></g>
       </g>
-      <g className="ta-twinkle"><path className="ta-stroke" d="M104 20v8M100 24h8" /><path className="ta-stroke" style={{ animationDelay: "-1s" }} d="M190 14v6M187 17h6" /></g>
     </>
   );
 }
 
-function Clinic() {
+/** Institution: a scanner reads a code, then a heart of help is handed on into waiting hands. */
+function Institution() {
   return (
     <>
       <Blobs />
-      <circle className="ta-ring" cx="150" cy="54" r="20" />
-      <circle className="ta-ring" style={{ animationDelay: "-1.2s" }} cx="150" cy="54" r="20" />
-      <g className="ta-beat">
-        <rect className="ta" x="140" y="22" width="20" height="64" rx="6" />
-        <rect className="ta" x="118" y="44" width="64" height="20" rx="6" />
-      </g>
-      <path className="ta-ecg" pathLength={100} d="M98 100H122L130 88L140 112L150 80L160 106L168 98H200" />
+      <g className="ta-corners"><path className="ta-stroke" d="M104 40V32a5 5 0 0 1 5-5h9M138 27h9a5 5 0 0 1 5 5v8M152 66v7a5 5 0 0 1-5 5h-9M118 78h-9a5 5 0 0 1-5-5v-7" /></g>
+      {[[112, 35], [135, 35], [112, 62]].map(([x, y]) => <rect key={`${x}-${y}`} className="ta-find" x={x} y={y} width="11" height="11" rx="3" />)}
+      {[[128, 52], [134, 58], [124, 60], [140, 50]].map(([x, y], i) => <rect key={i} className="ta ta-qdot" style={{ animationDelay: `${-i * 0.5}s` }} x={x} y={y} width="4" height="4" rx="1" />)}
+      <rect className="ta ta-scanline" x="106" y="30" width="44" height="3" rx="1.500" />
+      <path className="ta ta-pkt" d={MINI_HEART} />
+      <g className="ta-catch"><g transform="translate(154 98) scale(1.2) translate(-32 -41)"><path className="ta-bowl" d={BOWL} /></g></g>
     </>
   );
 }
 
-function Cases() {
-  const card = (y: number, i: number) => (
-    <g key={y}>
-      <rect className="ta-card" x="112" y={y} width="82" height="28" rx="9" />
-      <circle className="ta-dot" cx="126" cy={y + 14} r="7" />
-      <path className="ta-tick" pathLength={100} style={{ animationDelay: `${i * 0.7}s` }} d={`M122 ${y + 14}l3 3 l6 -7`} />
-      <rect className="ta-line" x="138" y={y + 9} width="46" height="4" rx="2" />
-      <rect className="ta-line" x="138" y={y + 17} width="28" height="4" rx="2" />
-    </g>
-  );
-  return <><Blobs />{[10, 46, 82].map(card)}</>;
-}
-
-function Log() {
-  return (
-    <>
-      <Blobs />
-      <g className="ta-blink">
-        <path className="ta-eye" d="M106 58C122 35 176 35 192 58C176 81 122 81 106 58Z" />
-        <g className="ta-look"><circle className="ta-iris" cx="149" cy="58" r="16" /><circle className="ta-pupil" cx="149" cy="58" r="6" /><circle className="ta-glint" cx="144" cy="52" r="3" /></g>
-      </g>
-      <g className="ta-twinkle"><circle className="ta" cx="108" cy="22" r="2.5" /><circle className="ta" style={{ animationDelay: "-.8s" }} cx="190" cy="100" r="2.5" /><circle className="ta" style={{ animationDelay: "-1.6s" }} cx="120" cy="104" r="2.5" /></g>
-    </>
-  );
-}
-
-const ART = { family: Family, clinic: Clinic, cases: Cases, log: Log } as const;
+const ART = { citizen: Citizen, institution: Institution } as const;
 export type TileKind = keyof typeof ART;
 
-export default function TileArt({ kind }: { kind: TileKind }) {
+export default function TileArt({ kind, fit = false }: { kind: TileKind; fit?: boolean }) {
   const Art = ART[kind];
-  return <svg className="tile-art" viewBox="0 0 200 120" preserveAspectRatio="xMaxYMid slice" aria-hidden="true"><Art /></svg>;
+  return <svg className="tile-art" viewBox="88 8 112 112" preserveAspectRatio={fit ? "xMidYMid meet" : "xMaxYMid meet"} aria-hidden="true"><Art /></svg>;
 }

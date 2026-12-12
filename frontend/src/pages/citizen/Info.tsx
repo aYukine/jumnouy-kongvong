@@ -1,0 +1,23 @@
+import { useMe } from "../../api";
+import { Detail } from "../../components/Coverage";
+import { ErrorView, Head, PersonRow, Pill, Spinner } from "../../components/ui";
+import { useSettings } from "../../settings";
+import { areaName } from "../../util";
+
+export default function Info() {
+  const { t, lang } = useSettings();
+  const q = useMe();
+  const title = t("tab.info"), line = t("info.line");
+  if (q.isLoading) return <><Head title={title} line={line} /><Spinner /></>;
+  if (q.isError || !q.data) return <ErrorView onRetry={() => q.refetch()} />;
+  const d = q.data, area = areaName(d.area, lang);
+  return (
+    <>
+      <Head title={title} line={line} />
+      <div className="stack">
+        <div className="card stack"><PersonRow person={d.person} />{area && <div className="row wrap"><Pill icon="map" tone="grey">{area}</Pill></div>}</div>
+        <Detail d={d} />
+      </div>
+    </>
+  );
+}

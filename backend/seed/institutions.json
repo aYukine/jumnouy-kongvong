@@ -1,0 +1,13 @@
+{
+  "_note": "DEMO seed data. Passcodes here are for the hackathon demo only: change them (or replace this file) before real use.",
+  "institutions": [
+    {"id": "HC-01", "kind": "clinic",   "ministry": "MOH",   "name_en": "Boeng Keng Kang Health Centre",   "name_kh": "មណ្ឌលសុខភាពបឹងកេងកង",           "area_en": "Phnom Penh", "area_kh": "ភ្នំពេញ",   "passcode": "demo-hc01"},
+    {"id": "HC-02", "kind": "clinic",   "ministry": "MOH",   "name_en": "Tuol Kork Health Centre",          "name_kh": "មណ្ឌលសុខភាពទួលគោក",              "area_en": "Phnom Penh", "area_kh": "ភ្នំពេញ",   "passcode": "demo-hc02"},
+    {"id": "HP-01", "kind": "clinic",   "ministry": "MOH",   "name_en": "Provincial Referral Hospital",     "name_kh": "មន្ទីរពេទ្យបង្អែកខេត្ត",             "area_en": "Kampong Cham", "area_kh": "កំពង់ចាម", "passcode": "demo-hp01"},
+    {"id": "SW-01", "kind": "social",   "ministry": "MOSVY", "name_en": "Social Affairs Office",            "name_kh": "ការិយាល័យសង្គមកិច្ច",              "area_en": "Phnom Penh", "area_kh": "ភ្នំពេញ",   "passcode": "demo-sw01"},
+    {"id": "SW-02", "kind": "social",   "ministry": "MOSVY", "name_en": "Commune Social Worker",            "name_kh": "អ្នកសង្គមកិច្ចសង្កាត់",              "area_en": "Chey Chumneah", "area_kh": "ជ័យជំនះ", "passcode": "demo-sw02"},
+    {"id": "PL-01", "kind": "planning", "ministry": "MOP",   "name_en": "Planning Office (IDPoor)",         "name_kh": "ការិយាល័យផែនការ (IDPoor)",         "area_en": "Phnom Penh", "area_kh": "ភ្នំពេញ",   "passcode": "demo-pl01"},
+    {"id": "NS-01", "kind": "nssf",     "ministry": "MLVT",  "name_en": "NSSF Branch Office",               "name_kh": "សាខាបេឡាជាតិសន្តិសុខសង្គម",       "area_en": "Phnom Penh", "area_kh": "ភ្នំពេញ",   "passcode": "demo-ns01"},
+    {"id": "ID-01", "kind": "identity", "ministry": "MOI",   "name_en": "Civil Registry Office",            "name_kh": "ការិយាល័យអត្រានុកូលដ្ឋាន",          "area_en": "Phnom Penh", "area_kh": "ភ្នំពេញ",   "passcode": "demo-id01"}
+  ]
+}

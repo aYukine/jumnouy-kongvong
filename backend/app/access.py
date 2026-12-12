@@ -1,33 +1,39 @@
-"""Consent-gated access. No consent, no query: every ministry call goes through a Session."""
+"""Scoped access. No grant, no query: every ministry call goes through a Session.
+
+- citizen self-view: the data subject reads their own record (everything, not logged).
+- institution: only the fields in the visit grant created by scanning the citizen's QR, and every read is logged.
+"""
 import uuid
 
 from . import camdx, db
+from .config import FIELDS
 
 
 class Denied(Exception):
-    """Raised when the person has not consented to the needed fields."""
+    """The needed field was not granted."""
 
 
 class Session:
-    """One logical request (e.g. 'clinic checks Dara'). Gated by consent, logged to the audit trail."""
-
-    def __init__(self, person_id: str, actor: str, purpose: str, needs: list[str]):
+    def __init__(self, person_id: str, actor: str, purpose: str, granted: set[str], grant_id: str | None = None, silent: bool = False):
         self.person_id, self.actor, self.purpose = person_id, actor, purpose
+        self.granted, self.grant_id, self.silent = set(granted), grant_id, silent
         self.request_id = uuid.uuid4().hex[:10]
-        self.consents = db.active_consents(person_id)
-        self.granted = {f for c in self.consents for f in c["fields"]}
-        missing = [f for f in needs if f not in self.granted]
-        if missing:
-            db.log_access(person_id, self.request_id, actor, purpose, None, None, ",".join(missing), "DENIED")
-            raise Denied(",".join(missing))
-        self.consent_id = self.consents[0]["id"] if self.consents else None
+
+    @classmethod
+    def self_view(cls, person_id: str) -> "Session":
+        return cls(person_id, "citizen", "self-view", set(FIELDS), silent=True)
 
     def has(self, field: str) -> bool:
         return field in self.granted
 
     def note(self, owner: str, route: str) -> None:
         """Log that data owned by `owner` was read (LINK routes hide the true source)."""
-        db.log_access(self.person_id, self.request_id, self.actor, self.purpose, self.consent_id, owner, route, "ALLOWED")
+        if not self.silent:
+            db.log_access(self.person_id, self.request_id, self.actor, self.purpose, self.grant_id, owner, route, "ALLOWED")
+
+    def deny(self, what: str) -> None:
+        if not self.silent:
+            db.log_access(self.person_id, self.request_id, self.actor, self.purpose, None, None, what, "DENIED")
 
     def get(self, field: str, path: str, **params) -> dict:
         if not self.has(field):

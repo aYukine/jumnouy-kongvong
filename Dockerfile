@@ -12,8 +12,8 @@ FROM python:3.12-slim
 # curl: the CamDX client shells out to it (token on stdin, never in argv)
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --uid 10001 --create-home chhat \
-    && mkdir /data && chown chhat /data
+    && useradd --system --uid 10001 --create-home jomnuy \
+    && mkdir /data && chown jomnuy /data
 WORKDIR /app
 COPY backend/requirements.txt backend/requirements.txt
 RUN pip install --no-cache-dir -r backend/requirements.txt
@@ -22,7 +22,7 @@ COPY --from=web /app/frontend/dist frontend/dist
 
 # Token is NOT baked in: pass CAMDX_TOKEN at runtime (compose reads .env).
 ENV CHHAT_MODE=deploy CHHAT_DB=/data/app.db PYTHONUNBUFFERED=1
-USER chhat
+USER jomnuy
 VOLUME /data
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

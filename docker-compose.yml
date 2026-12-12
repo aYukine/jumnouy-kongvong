@@ -1,9 +1,9 @@
 # Deploy:  ./run.sh deploy start     (or: docker compose up -d --build)
 services:
-  chhat:
+  jomnuy:
     build: .
-    image: chhat:latest
-    container_name: chhat
+    image: jomnuy:latest
+    container_name: jomnuy
     restart: unless-stopped
     env_file: .env                     # supplies CAMDX_TOKEN at runtime (not baked into the image)
     ports:
@@ -11,7 +11,7 @@ services:
       # Put Caddy/nginx with HTTPS in front, or set CHHAT_BIND=0.0.0.0 knowingly.
       - "${CHHAT_BIND:-127.0.0.1}:${CHHAT_PORT:-8000}:8000"
     volumes:
-      - chhat-data:/data               # consent + audit records only
+      - jomnuy-data:/data               # consent + audit records only
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -19,4 +19,4 @@ services:
     # Add `security_opt: ["no-new-privileges:true"]` on hosts where it works.
 
 volumes:
-  chhat-data:
+  jomnuy-data:

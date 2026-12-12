@@ -12,3 +12,6 @@ __pycache__/
 # frontend
 node_modules/
 frontend/dist/
+
+# Demo include the event data so nvm
+demo/

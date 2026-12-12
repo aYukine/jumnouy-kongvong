@@ -12,3 +12,5 @@ frontend/dist
 docs
 scripts
 *.md
+demo
+frontend/e2e

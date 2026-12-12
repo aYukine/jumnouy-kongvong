@@ -1,12 +1,64 @@
-"""Use-cases: build a person's profile, the case list, the demo directory."""
+"""Use-cases: identify a citizen from their ID card, build a person's profile, shape it per institution."""
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 
-from . import camdx, db
-from .access import Denied, Session
-from .config import FIELDS, PROG_OWNER, PROGRAMMES
+from . import camdx, card, db, security
+from .access import Session
+from .config import PROG_OWNER, PROGRAMMES
+from .institutions import Institution
 from .rules import best_status, suggest
 
 
+class AuthError(Exception):
+    """Carries a stable error code the UI maps to a message."""
+
+    def __init__(self, code: str, status: int = 401):
+        super().__init__(code)
+        self.code, self.status = code, status
+
+
+# ---------------------------------------------------------------- identify from an ID card
+def match_card(code: str) -> tuple[str, dict, list[str]]:
+    """Check a scanned card against MOI records -> (person_id, card fields, matched field names).
+
+    Raises AuthError: card_invalid (unsigned/tampered/unknown number), card_mismatch (data disagrees with MOI),
+    id_lost / id_revoked / id_expired (the document's status makes it unusable for login).
+    """
+    f = card.decode(code)
+    if not f:
+        raise AuthError("card_invalid")
+    want = security.norm_nid(f["n"])
+    docs = camdx.list_every("/moi/open-api/v1/identity-documents", document_type="NATIONAL_ID")  # server-side only
+    doc = next((d for d in docs if security.norm_nid(d["document_ref"]) == want), None)
+    if not doc:
+        raise AuthError("card_invalid")
+    person = camdx.get(f"/moi/open-api/v1/people/{doc['person_id']}")
+
+    checks = {
+        "name_en": security.name_tokens(f["en"]) == security.name_tokens(person.get("full_name", "")),
+        "name_kh": security.name_tokens(f["kh"]) == security.name_tokens(person.get("full_name_kh", "")),
+        "dob": f["dob"] == person.get("dob"),
+        "gender": f["g"] == person.get("gender"),
+        "issued": f["iss"] == doc.get("issued_date"),
+    }
+    if not all(checks.values()):
+        raise AuthError("card_mismatch")
+    st = doc["status"]
+    if st in ("LOST", "REVOKED"):
+        raise AuthError("id_lost" if st == "LOST" else "id_revoked", 403)
+    exp = doc.get("expired_date")
+    if st == "EXPIRED" or (exp and exp < date.today().isoformat()):
+        raise AuthError("id_expired", 403)
+    return person["id"], f, list(checks)
+
+
+def login_citizen(code: str) -> dict:
+    """Sign in with the ID card alone: it must be signed, match MOI's records, and be a usable (not lost/expired) document."""
+    person_id, f, _ = match_card(code)
+    return {"id": person_id, "name": f["en"], "name_kh": f["kh"]}
+
+
+# ---------------------------------------------------------------- profile
 def _area_name(area_id: str) -> dict:
     try:
         a = camdx.get(f"/mop/open-api/v1/geo-areas/{area_id}")
@@ -15,24 +67,19 @@ def _area_name(area_id: str) -> dict:
         return {"id": area_id, "kh": None, "en": None}
 
 
-def build_profile(person_id: str, actor: str, purpose: str, needs: list[str]) -> dict:
-    s = Session(person_id, actor, purpose, needs)
-    person = camdx.get(f"/moi/open-api/v1/people/{person_id}")  # name only
+def build_profile(s: Session, programmes: set[str] | None = None, shared: bool = False) -> dict:
+    """programmes: only these coverage programmes (None = all). shared: an institution's view (no referrals, no suggestions)."""
+    person_id = s.person_id
+    person = camdx.get(f"/moi/open-api/v1/people/{person_id}")
     s.note("MOI", f"/moi/open-api/v1/people/{person_id}")
-
-    out: dict = {
-        "person": {"id": person_id, "name": person.get("full_name"), "name_kh": person.get("full_name_kh")},
-        "granted": sorted(s.granted),
-        "consent": {"id": s.consent_id,
-                    "expires_at": s.consents[0]["expires_at"] if s.consents else None,
-                    "mode": s.consents[0]["mode"] if s.consents else None},
-    }
+    out: dict = {"person": {"id": person_id, "name": person.get("full_name"), "name_kh": person.get("full_name_kh")},
+                 "granted": sorted(s.granted)}
 
     households: list[str] = []
     if s.has("coverage") or s.has("shock"):
         field = "coverage" if s.has("coverage") else "shock"
         households = [h["household_id"] for h in s.list(field, f"/moi/open-api/v1/people/{person_id}/households")]
-    out["households"] = households
+    out["households"] = len(households)
 
     def cov_task():
         recs = {r["id"]: r for r in s.list("coverage", f"/moi/open-api/v1/people/{person_id}/coverages")}
@@ -47,8 +94,9 @@ def build_profile(person_id: str, actor: str, purpose: str, needs: list[str]) ->
         for h in households:
             for r in s.list("shock", f"/moi/open-api/v1/households/{h}/shock-events"):
                 recs[r["id"]] = r
-            for r in s.list("shock", f"/moi/open-api/v1/households/{h}/social-referrals"):
-                refs[r["id"]] = r
+            if not shared:
+                for r in s.list("shock", f"/moi/open-api/v1/households/{h}/social-referrals"):
+                    refs[r["id"]] = r
         return list(recs.values()), list(refs.values())
 
     with ThreadPoolExecutor(4) as ex:
@@ -62,10 +110,12 @@ def build_profile(person_id: str, actor: str, purpose: str, needs: list[str]) ->
         pays = f_pay.result() if f_pay else None
 
     if cov is not None:
+        if programmes is not None:
+            cov = [r for r in cov if r["programme_code"] in programmes]
         for code in sorted({r["programme_code"] for r in cov}):
             s.note(PROG_OWNER.get(code, "?"), f"coverage/{code}")
         out["coverage"] = {}
-        for p in PROGRAMMES:
+        for p in (c for c in PROGRAMMES if programmes is None or c in programmes):
             d = best_status([r for r in cov if r["programme_code"] == p])
             d["owner"] = PROG_OWNER[p]
             out["coverage"][p] = d
@@ -88,39 +138,22 @@ def build_profile(person_id: str, actor: str, purpose: str, needs: list[str]) ->
             s.note("MLVT", "payment-statuses")
         out["payments"] = [{"program": p["program"], "status": p["status"]} for p in pays]
 
-    out["hints"], out["score"], out["level"] = suggest(out)
+    if not shared:
+        out["hints"], out["score"], out["level"] = suggest(out)
     return out
 
 
-def directory() -> list[dict]:
-    """Mock CamDigiKey sign-in list (demo only): people who have a shock event."""
-    seen: dict[str, str] = {}
-    for x in camdx.list_all("/mosvy/open-api/v1/shock-events"):
-        seen.setdefault(x["person_id"], x["event_type"])
-    people = {p["id"]: p for p in camdx.list_every("/moi/open-api/v1/people")}
-    out = [{"id": pid, "name": people.get(pid, {}).get("full_name"),
-            "name_kh": people.get(pid, {}).get("full_name_kh"), "event": ev} for pid, ev in seen.items()]
-    out.sort(key=lambda r: r["id"])
+# ---------------------------------------------------------------- what a QR share exposes: exactly what the citizen ticked
+def shared_view(inst_id: str, share: dict) -> dict:
+    """Build ONLY the items in this share. Nothing else is fetched, logged as read, or returned."""
+    items = set(share["items"])
+    progs = items & set(PROGRAMMES)
+    fields = ({"coverage"} if progs else set()) | ({"shock"} if "shock" in items else set()) \
+        | ({"identity"} if "identity" in items else set()) | ({"payment"} if "payment" in items else set())
+    s = Session(share["person_id"], inst_id, "shared-qr", fields, share["id"])
+    prof = build_profile(s, programmes=progs, shared=True)
+    out = {"person": {"id": share["id"], "name": prof["person"]["name"], "name_kh": prof["person"]["name_kh"]}}
+    for k in ("coverage", "shocks", "area", "identity", "payments"):
+        if k in prof:
+            out[k] = prof[k]
     return out
-
-
-def cases() -> list[dict]:
-    def one(pid: str):
-        try:
-            return build_profile(pid, "caseworker", "screening", ["coverage", "shock"])
-        except (Denied, camdx.UpstreamError):
-            return None
-
-    with ThreadPoolExecutor(6) as ex:
-        res = [r for r in ex.map(one, db.consenting_people()) if r]
-    res.sort(key=lambda r: (-r["score"], r["person"]["id"]))
-    return res
-
-
-def seed_demo() -> int:
-    n = 0
-    for r in directory():
-        if not db.active_consents(r["id"]):
-            db.create_consent(r["id"], "assisted", "screening", list(FIELDS), 90)
-            n += 1
-    return n

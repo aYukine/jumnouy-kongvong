@@ -1,17 +1,17 @@
 import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { useLogout, useSession } from "../api";
+import { useScanResult } from "../scan";
 import { PALETTES, useSettings, type Palette } from "../settings";
 import { useSheet } from "../sheet";
 import { Icon } from "./ui";
 
-const TABS = [["home", "home"], ["family", "family"], ["clinic", "clinic"], ["cases", "cases"], ["log", "log"]] as const;
+const CITIZEN_TABS = [["/", "home", "home"], ["/info", "info", "person"], ["/share", "share", "qr"], ["/log", "log", "log"]] as const;
 
 function Tabs({ className }: { className?: string }) {
   const { t } = useSettings();
   return (
     <nav className={`tabs ${className ?? ""}`} aria-label="main">
-      {TABS.map(([r, icon]) => (
-        <NavLink key={r} to={r === "home" ? "/" : `/${r}`} end className="tab"><Icon n={icon} /><span>{t(`tab.${r}`)}</span></NavLink>
-      ))}
+      {CITIZEN_TABS.map(([to, key, icon]) => <NavLink key={to} to={to} end className="tab"><Icon n={icon} /><span>{t(`tab.${key}`)}</span></NavLink>)}
     </nav>
   );
 }
@@ -33,14 +33,16 @@ function PaletteSheet() {
   );
 }
 
-/** Install, language, light/dark, palette. Always in the top bar. */
-function Toolbar() {
+/** Install, language, light/dark, palette (+ sign out when signed in). Always in the top bar. */
+function Toolbar({ signedIn }: { signedIn: boolean }) {
   const { t, lang, toggleLang, theme, toggleTheme, appMode, install } = useSettings();
   const { open } = useSheet();
+  const logout = useLogout();
+  const { setResult } = useScanResult();
   return (
-    <div className="toolbar">
+    <div className={`toolbar ${signedIn ? "compact" : ""}`}>
       {!appMode && (
-        <button className="btn-install" onClick={async () => {
+        <button className="btn-install" aria-label={t("install")} onClick={async () => {
           if ((await install()) === "manual") open(<><h2>{t("install")}</h2><p>{t("install.manual")}</p></>);
         }}><Icon n="install" /><span>{t("install")}</span></button>
       )}
@@ -48,6 +50,7 @@ function Toolbar() {
       <button className="ibtn" onClick={toggleLang} aria-label="language"><span className="langtxt">{lang === "km" ? "EN" : "ខ្មែរ"}</span></button>
       <button className="ibtn" onClick={toggleTheme} aria-label="theme"><Icon n={theme === "dark" ? "sun" : "moon"} /></button>
       <button className="ibtn" onClick={() => open(<PaletteSheet />)} aria-label="palette"><Icon n="palette" /></button>
+      {signedIn && <button className="ibtn" aria-label={t("signout")} onClick={() => { setResult(null); logout.mutate(); }}><Icon n="logout" /></button>}
     </div>
   );
 }
@@ -55,15 +58,18 @@ function Toolbar() {
 export default function Layout() {
   const { bottom } = useSettings();
   const { pathname } = useLocation();
+  const session = useSession();
+  const role = session.data?.role;
+  const tabs = role === "citizen";
   return (
     <div id="app" className={bottom ? "layout-bottom" : "layout-top"}>
       <header className="top">
-        <Link className="brand" to="/" aria-label="ឆ័ត្រ"><img src="/icons/logo.svg" alt="" width="36" height="36" /><span className="brand-name">ឆ័ត្រ</span></Link>
-        <Toolbar />
+        <Link className="brand" to="/" aria-label="ជំនួយ"><img src="/icons/logo.svg" alt="" width="36" height="36" /></Link>
+        <Toolbar signedIn={!!role} />
       </header>
-      {!bottom && <Tabs className="tabs-top" />}
+      {!bottom && tabs && <Tabs className="tabs-top" />}
       <main id="view"><div className="page" key={pathname}><Outlet /></div></main>
-      {bottom && <div className="dock"><Tabs /></div>}
+      {bottom && tabs && <div className="dock"><Tabs /></div>}
     </div>
   );
 }

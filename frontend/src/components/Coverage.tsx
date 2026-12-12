@@ -1,4 +1,4 @@
-import { PROGRAMMES, type Hint, type Identity, type Profile, type ProgStatus, type Programme } from "../api";
+import { PROGRAMMES, type Coverage, type Hint, type Identity, type Profile, type ProgStatus, type Programme } from "../api";
 import { EV_ICON, HINT_ICON, ST } from "../constants";
 import { useT } from "../settings";
 import { Bang, Icon, Pill, Section } from "./ui";
@@ -18,18 +18,34 @@ export function ProgCard({ code, d }: { code: Programme; d: ProgStatus }) {
   );
 }
 
-export const ProgGrid = ({ cov }: { cov: Record<Programme, ProgStatus> }) => (
-  <div className="progs">{PROGRAMMES.map(c => <ProgCard key={c} code={c} d={cov[c]} />)}</div>
+const present = (cov: Coverage) => PROGRAMMES.filter(c => cov[c]);
+
+export const ProgGrid = ({ cov }: { cov: Coverage }) => (
+  <div className={`progs ${present(cov).length < 3 ? "few" : ""}`}>{present(cov).map(c => <ProgCard key={c} code={c} d={cov[c]!} />)}</div>
 );
 
-export function ProtBar({ cov }: { cov: Record<Programme, ProgStatus> }) {
-  const n = PROGRAMMES.filter(c => cov[c].status === "ELIGIBLE").length;
+export function ProtBar({ cov }: { cov: Coverage }) {
+  const list = present(cov);
+  const n = list.filter(c => cov[c]!.status === "ELIGIBLE").length;
   return (
     <div className="row">
-      <div className="bar grow" role="img" aria-label={`${n}/4`}>
-        {PROGRAMMES.map(c => <i key={c} className={cov[c].status === "ELIGIBLE" ? "teal" : cov[c].status === "PENDING" ? "amber" : ""} />)}
+      <div className="bar grow" role="img" aria-label={`${n}/${list.length}`}>
+        {list.map(c => <i key={c} className={cov[c]!.status === "ELIGIBLE" ? "teal" : cov[c]!.status === "PENDING" ? "amber" : ""} />)}
       </div>
-      <strong>{n}/4</strong>
+      <strong>{n}/{list.length}</strong>
+    </div>
+  );
+}
+
+/** Big single-programme banner (e.g. HEF for a clinic, IDPoor for the planning office). */
+export function StatusBanner({ code, d }: { code: Programme; d: ProgStatus }) {
+  const t = useT();
+  const [icon, tone] = ST[d.status] ?? ST.UNKNOWN;
+  return (
+    <div className={`prog banner ${tone}`}>
+      <span className="big"><Icon n={icon} className="xl" /></span>
+      <div className="grow"><div className="name">{t(`prog.${code}`)}</div><div className="st">{t(`st.${d.status}`)}</div></div>
+      <span className="tag">{d.owner}</span>
     </div>
   );
 }

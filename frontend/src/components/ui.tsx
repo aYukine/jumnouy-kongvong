@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useSheet } from "../sheet";
 import { useSettings, useT } from "../settings";
-import { pname } from "../person";
+import { pname } from "../util";
 import type { Person } from "../api";
 import type { Tone } from "../constants";
 

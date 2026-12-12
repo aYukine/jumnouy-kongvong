@@ -7,7 +7,7 @@
 #   dev     Native, hot reload: Vite on :8080 + FastAPI (--reload) on :8081.
 #           Open http://127.0.0.1:8080 . Own throwaway DB: data/app-dev.db
 #   deploy  Docker: builds the image (frontend build + FastAPI) and runs ONE container on :8000
-#           serving the API and the UI. Consent/audit DB lives in the `chhat-data` volume.
+#           serving the API and the UI. Consent/audit DB lives in the `jomnuy-data` volume.
 #           Published on 127.0.0.1 only; put HTTPS (Caddy/nginx) in front for phones/PWA install.
 #   build   (action) dev: build frontend into frontend/dist.  deploy: build the Docker image.
 #
@@ -38,6 +38,7 @@ export CHHAT_HOST="${CHHAT_HOST:-127.0.0.1}"
 export CHHAT_PORT="${CHHAT_PORT:-$DEF_PORT}"
 export CHHAT_DB="${CHHAT_DB:-$DEF_DB}"
 API_PORT="${CHHAT_API_PORT:-8081}"
+[ "$MODE" = dev ] && export CHHAT_LOGIN_LIMIT="${CHHAT_LOGIN_LIMIT:-60}"   # dev: relaxed sign-in throttle (tests try many bad cards)
 mkdir -p "$RUN" "$ROOT/data"
 
 # ---------------------------------------------------------------- process helpers
@@ -106,12 +107,12 @@ docker_start() {
   echo "  waiting for the container to become healthy ..."
   local st=""
   for _ in $(seq 1 60); do
-    st="$(docker inspect -f '{{.State.Health.Status}}' chhat 2>/dev/null || true)"
+    st="$(docker inspect -f '{{.State.Health.Status}}' jomnuy 2>/dev/null || true)"
     [ "$st" = healthy ] && { echo "  -> http://${CHHAT_BIND:-127.0.0.1}:$CHHAT_PORT"; return 0; }
     [ "$st" = unhealthy ] && break
     sleep 1
   done
-  echo "  container is '$st'; last log lines:" >&2; docker logs --tail 15 chhat >&2 || true; return 1
+  echo "  container is '$st'; last log lines:" >&2; docker logs --tail 15 jomnuy >&2 || true; return 1
 }
 
 # ---------------------------------------------------------------- actions
@@ -136,7 +137,7 @@ do_stop() {
   halt api uvicorn
 }
 do_status() {
-  if [ "$MODE" = deploy ]; then need_cmd docker; "${COMPOSE[@]}" ps; docker inspect -f 'health: {{.State.Health.Status}}' chhat 2>/dev/null; return; fi
+  if [ "$MODE" = deploy ]; then need_cmd docker; "${COMPOSE[@]}" ps; docker inspect -f 'health: {{.State.Health.Status}}' jomnuy 2>/dev/null; return; fi
   local rc=0 name pat
   for name in api web; do
     pat=uvicorn; [ "$name" = web ] && pat=vite

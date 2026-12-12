@@ -1,7 +1,7 @@
 {
-  "name": "ឆ័ត្រ · Chhat",
-  "short_name": "ឆ័ត្រ",
-  "description": "Consent-based help for shock-affected families",
+  "name": "ជំនួយ · Jomnuy",
+  "short_name": "ជំនួយ",
+  "description": "Jomnuy: consent-based help for shock-affected families",
   "id": "/",
   "start_url": "/?app=1",
   "scope": "/",
