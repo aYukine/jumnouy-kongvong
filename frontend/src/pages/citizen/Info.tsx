@@ -1,7 +1,8 @@
 import { useMe, useMore } from "../../api";
 import { Detail } from "../../components/Coverage";
 import { AllSections } from "../../components/MorePanels";
-import { ErrorView, Head, PersonRow, Pill, Spinner } from "../../components/ui";
+import { ErrorView, Head, Pill, Spinner } from "../../components/ui";
+import { IdCard } from "../../components/IdCard";
 import { useSettings } from "../../settings";
 import { areaName } from "../../util";
 
@@ -18,7 +19,8 @@ export default function Info() {
     <>
       <Head title={title} line={line} />
       <div className="stack">
-        <div className="card stack"><PersonRow person={d.person} photo={d.photo} />{area && <div className="row wrap"><Pill icon="map" tone="grey">{area}</Pill></div>}</div>
+        {d.card && <IdCard person={d.person} card={d.card} />}
+        {area && <div className="row wrap"><Pill icon="map" tone="grey">{area}</Pill></div>}
         <Detail d={d} />
         {more.isLoading && <Spinner />}
         {more.isError && <ErrorView onRetry={() => more.refetch()} />}

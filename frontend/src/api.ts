@@ -20,8 +20,9 @@ export interface Area { id: string; kh?: string | null; en?: string | null }
 export interface Identity { person_status?: string | null; docs: { type: string; status: string; id?: string; document_ref?: string; issued_date?: string; expired_date?: string }[] }
 export interface Referral { status: string; priority: string; id?: string; shock_event_id?: string }
 export interface Payment { program: string; status: string; id?: string; amount?: string; currency?: string; payment_ref?: string }
+export interface IdCard { photo: string; number?: string; dob?: string; gender?: string; issued?: string; expires?: string }
 export interface Profile {
-  person: Person; photo?: string; granted: FieldName[]; households: number; coverage?: Coverage; shocks?: Shock[]; referrals?: Referral[];
+  person: Person; card?: IdCard; granted: FieldName[]; households: number; coverage?: Coverage; shocks?: Shock[]; referrals?: Referral[];
   area?: Area; identity?: Identity; payments?: Payment[];
 }
 /** Sections beyond coverage/shocks/ID/payments. A citizen gets all of them (/api/me/more); an institution only those its type is approved for. */
@@ -38,7 +39,7 @@ export interface Sections {
 }
 /** What this TYPE of institution is approved to receive; `share.expires_at` is the end of the visit window (the lifeline). */
 export interface ScanOut extends Sections {
-  kind: Kind; institution: Institution; share: { id: string; expires_at: string; items: ItemName[] }; person: Person; photo?: string;
+  kind: Kind; institution: Institution; share: { id: string; expires_at: string; items: ItemName[] }; person: Person; card?: IdCard;
   coverage?: Coverage; shocks?: Shock[]; referrals?: Referral[]; area?: Area; households?: number;
   identity?: Identity; payments?: Payment[]; score?: number; level?: Level;
 }

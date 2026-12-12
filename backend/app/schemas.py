@@ -118,12 +118,22 @@ class Payment(BaseModel):
     payment_ref: str | None = None
 
 
+class IdCard(BaseModel):
+    """What is printed on the national ID card. `photo` is a MOCK drawing (data URI)."""
+    photo: str
+    number: str | None = None
+    dob: str | None = None
+    gender: str | None = None
+    issued: str | None = None
+    expires: str | None = None
+
+
 class Profile(BaseModel):
     """A citizen's own record (everything)."""
     person: Person
     granted: list[str]
     households: int = 0
-    photo: str | None = None    # MOCK record photo (data URI)
+    card: IdCard | None = None
     coverage: dict[str, ProgStatus] | None = None
     shocks: list[Shock] | None = None
     referrals: list[Referral] | None = None
@@ -165,7 +175,7 @@ class ScanOut(Sections):
     institution: InstitutionOut
     share: dict
     person: Person
-    photo: str | None = None    # MOCK record photo, to compare with the person present
+    card: IdCard | None = None
     coverage: dict[str, ProgStatus] | None = None
     shocks: list[Shock] | None = None
     referrals: list[Referral] | None = None

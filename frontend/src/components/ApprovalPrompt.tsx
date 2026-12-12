@@ -6,7 +6,7 @@ import { fmtLeft, iname, useNow } from "../util";
 import { Icon, Pill, PinInput } from "./ui";
 
 const LABEL: Record<string, string> = {
-  IDPOOR: "prog.IDPOOR", HEF: "prog.HEF", NSSF: "prog.NSSF", FAMILY_PACKAGE: "prog.FAMILY_PACKAGE", payment: "payment", shock: "shocks",
+  card: "doc.NATIONAL_ID", IDPOOR: "prog.IDPOOR", HEF: "prog.HEF", NSSF: "prog.NSSF", FAMILY_PACKAGE: "prog.FAMILY_PACKAGE", payment: "payment", shock: "shocks",
   identity: "idrisk", referrals: "referrals", households: "households", priority: "priority", education: "p.education", clinical: "p.clinical",
   vehicle: "p.vehicles", residence: "p.residence", civil: "p.civil", lostid: "p.lostid", business: "p.business", applications: "p.applications", flood: "p.flood",
 };

@@ -90,6 +90,15 @@ def _area_name(area_id: str) -> dict:
         return {"id": area_id, "kh": None, "en": None}
 
 
+def _id_card(s: Session, person: dict) -> dict:
+    """What the person's national ID card shows. Every institution type gets it, to know who is in front of them."""
+    docs = camdx.list_all(f"/moi/open-api/v1/people/{s.person_id}/identity-documents")
+    nid = next((d for d in docs if d["document_type"] == "NATIONAL_ID"), {})
+    s.note("MOI", "identity-documents/national-id")
+    return {"photo": face.data_uri(s.person_id, person.get("gender")), "number": nid.get("document_ref"), "dob": person.get("dob"),
+            "gender": person.get("gender"), "issued": nid.get("issued_date"), "expires": nid.get("expired_date")}
+
+
 def build_profile(s: Session, programmes: set[str] | None = None, referrals: bool = True) -> dict:
     """programmes: only these coverage programmes (None = all). referrals: also fetch referrals.
     Every record carries its identifiers and references (so a front desk can log against the right record)."""
@@ -97,7 +106,7 @@ def build_profile(s: Session, programmes: set[str] | None = None, referrals: boo
     person = camdx.get(f"/moi/open-api/v1/people/{person_id}")
     s.note("MOI", f"/moi/open-api/v1/people/{person_id}")
     out: dict = {"person": {"id": person_id, "name": person.get("full_name"), "name_kh": person.get("full_name_kh")},
-                 "granted": sorted(s.granted), "photo": face.data_uri(person_id, person.get("gender"))}
+                 "granted": sorted(s.granted), "card": _id_card(s, person)}
 
     households: list[str] = []
     if s.has("coverage") or s.has("shock"):
@@ -172,7 +181,7 @@ def build_profile(s: Session, programmes: set[str] | None = None, referrals: boo
 def requested_items(inst: Institution) -> list[str]:
     """What the citizen is asked to approve: the type's items, plus what the richer office types also get."""
     extra = ["referrals", "households"] if inst.kind in ("social", "planning") else []
-    return [*KIND_ITEMS[inst.kind], *extra, *(["priority"] if inst.kind == "social" else [])]
+    return ["card", *KIND_ITEMS[inst.kind], *extra, *(["priority"] if inst.kind == "social" else [])]
 
 
 # ---------------------------------------------------------------- what a scan returns: decided by the institution's TYPE (government-approved)
@@ -186,7 +195,7 @@ def shared_view(inst: Institution, person_id: str, grant: dict) -> dict:
     rich = inst.kind in ("social", "planning")          # these two also see referrals + household count
     sess = Session(person_id, inst.id, "shared-qr", fields, grant["id"])
     prof = build_profile(sess, programmes=progs, referrals=rich)
-    out: dict = {"kind": inst.kind, "items": sorted(allowed), "person": {"id": grant["id"], "name": prof["person"]["name"], "name_kh": prof["person"]["name_kh"]}, "photo": prof["photo"]}
+    out: dict = {"kind": inst.kind, "items": sorted(allowed), "person": {"id": grant["id"], "name": prof["person"]["name"], "name_kh": prof["person"]["name_kh"]}, "card": prof["card"]}
     for k in ("coverage", "shocks", "area", "identity", "payments") + (("referrals",) if rich else ()):
         if k in prof:
             out[k] = prof[k]

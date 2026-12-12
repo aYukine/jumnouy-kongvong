@@ -97,7 +97,7 @@ try {
   if (!(await scanResult(sw, "PICH Bopha", "after approval the result opens"))) throw new Error("scan failed");
   const r1 = await text(sw);
   check("shows all four programmes, shocks, ID and payments", ["IDPoor", "HEF", "NSSF", "Family Package", "Shocks", "National ID", "Payment"].every(x => r1.includes(x)), r1.slice(0, 300));
-  check("shows the record photo to compare with the person", !!(await sw.$(".idface img")));
+  check("shows the person as an ID card (photo, number, birth date)", !!(await sw.$(".idcard img")) && (await text(sw)).includes("DOC-0192"));
   check("also shows the priority score", !!(await sw.$(".score")));
   check("a countdown to the end of the visit is shown", /\b\d\d:\d\d\b/.test(r1));
   check("result is not stored (nothing in local/session storage)", await sw.evaluate(() => !JSON.stringify({ ...localStorage, ...sessionStorage }).includes("PICH")));
@@ -128,7 +128,7 @@ try {
   await scanResult(hc, "PICH Bopha", "health centre scans a fresh QR");
   const r2 = await text(hc);
   check("shows HEF + IDPoor + NSSF", r2.includes("HEF") && r2.includes("IDPoor") && r2.includes("NSSF"), r2.slice(0, 200));
-  check("does NOT show Family Package, shocks, ID, payments or a score", !["Family Package", "Shocks", "National ID"].some(x => r2.includes(x)) && !(await hc.$(".score")), r2.slice(0, 300));
+  check("does NOT show Family Package, shocks, ID, payments or a score", !["Family Package", "Shocks", "Valid"].some(x => r2.includes(x)) && !(await hc.$(".score")), r2.slice(0, 300));
 
   console.log("the QR rotates");
   await go(cit, "/"); await cit.waitForSelector(".qr-svg svg"); const first = await qrHtml();

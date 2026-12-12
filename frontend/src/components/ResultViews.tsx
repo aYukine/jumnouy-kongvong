@@ -4,7 +4,8 @@ import { useSettings } from "../settings";
 import { areaName, fmtLeft, useNow } from "../util";
 import { activeCount, IdentityPanel, ProgPanel, ShocksPanel } from "./Coverage";
 import { ApplicationsPanel, BusinessPanel, CivilPanels, ClinicalPanels, EducationPanel, FloodPanel, LostIdPanel, ResidencePanel, VehiclesPanel } from "./MorePanels";
-import { Bang, Icon, PersonRow, Pill } from "./ui";
+import { IdCard } from "./IdCard";
+import { Bang, Icon, Pill } from "./ui";
 
 /** Priority: the score AND why. The facts are the same numbers the panels below show. */
 function Priority({ r }: { r: ScanOut }) {
@@ -37,15 +38,10 @@ export function ResultView({ r }: { r: ScanOut }) {
   return (
     <div className="stack">
       <div className="card stack">
-        <PersonRow person={r.person} right={<Pill icon="clock" tone="brand">{fmtLeft(left)}</Pill>} />
-        {r.photo && (
-          <figure className="idface">
-            <img src={r.photo} alt={t("photo.alt")} />
-            <figcaption><strong>{t("photo.check")}</strong><Pill icon="warn" tone="amber">{t("photo.mock")}</Pill></figcaption>
-          </figure>
-        )}
+        {r.card && <IdCard person={r.person} card={r.card} />}
         <div className="qr-timer" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, (left / total) * 100))}%` }} /></div>
         <div className="row wrap tight">
+          <Pill icon="clock" tone="brand">{fmtLeft(left)}</Pill>
           <Pill icon="shield" tone="grey">{`${r.institution.ministry} · ${t(`kind.${r.kind}`)}`}</Pill>
           {area && <Pill icon="map" tone="grey">{area}</Pill>}
           {!!r.households && <Pill icon="family" tone="grey">{`${t("households")} ${r.households}`}</Pill>}

@@ -427,9 +427,6 @@ img.avatar { object-fit: cover; }
 @keyframes dot { to { transform: scale(.55); opacity: .5; } }
 @keyframes breathe { to { transform: scale(1.05); } }
 @keyframes matched { from { transform: scale(.7); } 60% { transform: scale(1.08); } }
-.idface { margin: 0; display: flex; align-items: center; gap: 14px; }
-.idface img { width: 112px; height: 134px; border-radius: 14px; flex: none; }
-.idface figcaption { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .input input.pin { letter-spacing: .5em; text-align: center; font-size: 22px; }
 @media (prefers-reduced-motion: reduce) { .facebox *, .facebox { animation: none !important; } }
 
@@ -468,3 +465,16 @@ img.avatar { object-fit: cover; }
 @keyframes hv-tick { 0%, 38% { stroke-dashoffset: 100; } 52%, 94% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 100; } }
 @keyframes hv-ring { 0%, 48% { r: 24px; opacity: 0; } 52% { opacity: .8; } 70%, 100% { r: 44px; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .hv-tick { stroke-dashoffset: 0; } }
+
+/* the person, laid out like an ID card */
+.idcard { display: grid; grid-template-columns: minmax(84px, 28%) 1fr; column-gap: 14px; padding: 0 14px 14px; border-radius: 16px; overflow: hidden;
+  border: 1.5px solid var(--brand); background: linear-gradient(135deg, var(--brand-soft), var(--bg) 75%); max-width: 520px; width: 100%; margin: 0 auto; }
+.idcard header { grid-column: 1 / -1; margin: 0 -14px 12px; padding: 7px 14px; background: var(--brand); color: var(--brand-ink); font-weight: 800; font-size: 14px; }
+.idcard img { width: 100%; aspect-ratio: 5 / 6; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); align-self: start; }
+.idcard-info { min-width: 0; }
+.idcard-kh { font-weight: 800; font-size: 19px; overflow-wrap: break-word; }
+.idcard-en { font-weight: 700; color: var(--ink-2); margin-bottom: 8px; overflow-wrap: break-word; }
+.idcard dl { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.idcard dl div { display: flex; gap: 8px; font-size: 13px; }
+.idcard dt { color: var(--ink-2); flex: 0 0 104px; white-space: nowrap; }
+.idcard dd { margin: 0; font-weight: 700; overflow-wrap: break-word; min-width: 0; }

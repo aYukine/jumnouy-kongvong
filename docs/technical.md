@@ -124,7 +124,7 @@ from the ministries before approval.
 | `counter` | – | service applications and whether their evidence exists, identity documents |
 | `flood` | Family Package | shocks, flood alerts and incidents in the area |
 
-Every institution also receives the person's name and mock record photo. Where shock data is included, the area name comes with it.
+Every institution also receives the person's ID card details: names, mock photo, ID number, birth date, sex, issue and expiry dates. Where shock data is included, the area name comes with it.
 Every data read goes through a `Session` object that holds the granted fields; a fetch for any other field raises `Denied`.
 
 **Priority score** (social office only, when all four programmes are present): IDPoor 30, HEF 20, NSSF 15, Family
