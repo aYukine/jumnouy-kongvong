@@ -42,6 +42,9 @@ export interface ScanOut extends Sections {
   coverage?: Coverage; shocks?: Shock[]; referrals?: Referral[]; area?: Area; households?: number;
   identity?: Identity; payments?: Payment[]; score?: number; level?: Level;
 }
+export interface ScanRequest { institution: Institution; share: { id: string; status: VisitStatus; expires_at: string } }
+export type VisitStatus = "pending" | "approved" | "denied" | "ended";
+export interface PendingRequest { id: string; institution: Institution; items: string[]; expires_at: string }
 export interface LogEntry { ts: string; institution_id: string; kind?: Kind; name_en: string; name_kh: string; purpose: string; owners: string[]; decision: string; calls: number }
 export interface GrantRow { id: string; institution_id: string; kind?: Kind; name_en: string; name_kh: string; created_at: string; expires_at: string; active: boolean }
 export interface LogOut { entries: LogEntry[]; grants: GrantRow[] }
@@ -95,13 +98,28 @@ export const useMyLog = () => useQuery({ queryKey: ["log"], queryFn: () => reque
 /** The QR rotates: a fresh code is fetched on a timer; the old one dies server-side after QR_TTL. */
 export const QR_REFRESH_MS = 25_000;
 export const useQr = () => useQuery({ queryKey: ["qr"], queryFn: () => request<{ code: string; ttl: number }>("/api/me/qr"), refetchInterval: QR_REFRESH_MS, staleTime: 0, gcTime: 0, retry: noRetry });
+/** Who is asking to see my data right now (polled while I am signed in). */
+export const useRequests = (enabled: boolean) =>
+  useQuery({ queryKey: ["requests"], queryFn: () => request<{ requests: PendingRequest[] }>("/api/me/requests"), enabled, refetchInterval: 2000, staleTime: 0, gcTime: 0, retry: false });
+export function useAnswer() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: string; approve: boolean }) => request(`/api/me/requests/${v.id}`, { approve: v.approve }),
+    onSettled: () => { for (const k of ["requests", "log", "qr"]) qc.invalidateQueries({ queryKey: [k] }); },
+  });
+}
 export function useEndAccess() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: () => request("/api/me/revoke", {}), onSuccess: () => { qc.invalidateQueries({ queryKey: ["log"] }); qc.invalidateQueries({ queryKey: ["qr"] }); } });
 }
 
 // ---------------------------------------------------------------- institution
-export const useScan = () => useMutation({ mutationFn: (code: string) => request<ScanOut>("/api/scan", { code }) });
+export const useScan = () => useMutation({ mutationFn: (code: string) => request<ScanRequest>("/api/scan", { code }) });
+/** The data itself: the server only answers once the citizen has approved. */
+export const useScanData = () => useMutation({ mutationFn: (id: string) => request<ScanOut>(`/api/scan/result/${id}`) });
+/** Polled while the institution waits for the citizen's answer. */
+export const useApproval = (id: string | undefined) =>
+  useQuery({ queryKey: ["approval", id], queryFn: () => request<{ status: VisitStatus }>(`/api/scan/status/${id}`), enabled: !!id, refetchInterval: 1500, staleTime: 0, gcTime: 0, retry: false });
 /** Polled while a result is on screen: when the QR ends or expires the screen wipes itself. */
 export const useScanStatus = (id: string | undefined) =>
-  useQuery({ queryKey: ["scan-status", id], queryFn: () => request<{ active: boolean; expires_at: string }>(`/api/scan/status/${id}`), enabled: !!id, refetchInterval: 4000, staleTime: 0, gcTime: 0, retry: false });
+  useQuery({ queryKey: ["scan-status", id], queryFn: () => request<{ status: VisitStatus; active: boolean; expires_at: string }>(`/api/scan/status/${id}`), enabled: !!id, refetchInterval: 4000, staleTime: 0, gcTime: 0, retry: false });

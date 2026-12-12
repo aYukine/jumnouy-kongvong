@@ -147,6 +147,12 @@ def build_profile(s: Session, programmes: set[str] | None = None, referrals: boo
     return out
 
 
+def requested_items(inst: Institution) -> list[str]:
+    """What the citizen is asked to approve: the type's items, plus what the richer office types also get."""
+    extra = ["referrals", "households"] if inst.kind in ("social", "planning") else []
+    return [*KIND_ITEMS[inst.kind], *extra, *(["priority"] if inst.kind == "social" else [])]
+
+
 # ---------------------------------------------------------------- what a scan returns: decided by the institution's TYPE (government-approved)
 def shared_view(inst: Institution, person_id: str, grant: dict) -> dict:
     """Exactly the items this TYPE of institution is approved to receive. Nothing else is fetched, logged as read, or returned."""

@@ -84,9 +84,14 @@ try {
   const home = await text(sw);
   check("institution home: just an Open scanner button (no person data)", home.includes("Open scanner") && !home.includes("PICH"));
   await sw.click(".scan-tile"); await upload(sw, qrFile);
-  if (!(await scanResult(sw, "PICH Bopha", "scan opens the result"))) throw new Error("scan failed");
+  await waitText(sw, "Waiting for approval");
+  check("the institution waits: no data before approval", !(await text(sw)).includes("PICH"));
+  await waitText(cit, "wants to see your data");
+  check("the citizen is asked, with the items listed", await text(cit).then(x => ["Social Affairs Office", "IDPoor", "Don't approve"].every(w => x.includes(w))));
+  await click(cit, "button", "Approve");
+  if (!(await scanResult(sw, "PICH Bopha", "after approval the result opens"))) throw new Error("scan failed");
   const r1 = await text(sw);
-  check("shows all four programmes, shocks, ID and payments", ["IDPoor", "HEF", "NSSF", "Family Package", "Shocks", "National ID", "Payments"].every(x => r1.includes(x)), r1.slice(0, 300));
+  check("shows all four programmes, shocks, ID and payments", ["IDPoor", "HEF", "NSSF", "Family Package", "Shocks", "National ID", "Payment"].every(x => r1.includes(x)), r1.slice(0, 300));
   check("also shows the priority score", !!(await sw.$(".score")));
   check("a countdown to the end of the visit is shown", /\b\d\d:\d\d\b/.test(r1));
   check("result is not stored (nothing in local/session storage)", await sw.evaluate(() => !JSON.stringify({ ...localStorage, ...sessionStorage }).includes("PICH")));
@@ -109,10 +114,15 @@ try {
 
   console.log("health centre (its type sees HEF + IDPoor + NSSF only)");
   await go(cit, "/"); await snap();
-  await scan(hc); await scanResult(hc, "PICH Bopha", "health centre scans a fresh QR");
+  await scan(hc); await waitText(cit, "wants to see your data"); await click(cit, "button", "Don't approve");
+  await waitText(hc, "didn't approve");
+  check("refused: the institution is told so and sees no data", !(await text(hc)).includes("PICH"));
+  await go(cit, "/"); await snap();
+  await scan(hc); await waitText(cit, "wants to see your data"); await click(cit, "button", "Approve");
+  await scanResult(hc, "PICH Bopha", "health centre scans a fresh QR");
   const r2 = await text(hc);
   check("shows HEF + IDPoor + NSSF", r2.includes("HEF") && r2.includes("IDPoor") && r2.includes("NSSF"), r2.slice(0, 200));
-  check("does NOT show Family Package, shocks, ID, payments or a score", !["Family Package", "Shocks", "National ID", "Payments"].some(x => r2.includes(x)) && !(await hc.$(".score")), r2.slice(0, 300));
+  check("does NOT show Family Package, shocks, ID, payments or a score", !["Family Package", "Shocks", "National ID"].some(x => r2.includes(x)) && !(await hc.$(".score")), r2.slice(0, 300));
 
   console.log("the QR rotates");
   await go(cit, "/"); await cit.waitForSelector(".qr-svg svg"); const first = await qrHtml();

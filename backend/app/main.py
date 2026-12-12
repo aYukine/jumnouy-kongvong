@@ -14,8 +14,8 @@ from .access import Denied, Session
 from .camdx import UpstreamError
 from .config import settings
 from .institutions import Institution
-from .schemas import (CardIn, CardOut, InstitutionLoginIn, InstitutionOut, LogOut,
-                      MoreOut, OkOut, Profile, QrOut, ScanIn, ScanOut, ScanStatus, SessionOut)
+from .schemas import (ApproveIn, CardIn, CardOut, InstitutionLoginIn, InstitutionOut, LogOut,
+                      MoreOut, OkOut, Profile, QrOut, RequestsOut, ScanIn, ScanOut, ScanRequestOut, ScanStatus, SessionOut)
 from .service import AuthError
 
 COOKIE = "jomnuy_session"
@@ -185,13 +185,36 @@ def my_log(pid: str = Depends(citizen_id)):
     grants = []
     for g in db.grants_for(pid):
         kind, en, kh = _who(g["grantee"])
+        if g["status"] == "denied":                     # refused or unanswered: nothing was read, but they did ask
+            entries.append({"ts": g["created_at"], "institution_id": g["grantee"], "kind": kind, "name_en": en, "name_kh": kh,
+                            "purpose": "shared-qr", "owners": [], "decision": "DENIED", "calls": 0})
+        if g["status"] in ("pending", "denied"):
+            continue
         grants.append({"id": g["id"], "institution_id": g["grantee"], "kind": kind, "name_en": en, "name_kh": kh,
                        "created_at": g["created_at"], "expires_at": g["expires_at"], "active": g["active"]})
+    entries.sort(key=lambda e: e["ts"], reverse=True)
     return {"entries": entries, "grants": grants}
 
 
+@api.get("/me/requests", response_model=RequestsOut, summary="Institutions waiting for my approval")
+def my_requests(pid: str = Depends(citizen_id)):
+    out = []
+    for g in db.grants_for(pid):
+        i = institutions.get(g["grantee"])
+        if g["status"] == "pending" and i:
+            out.append({"id": g["id"], "institution": _inst_out(i), "items": service.requested_items(i), "expires_at": g["expires_at"]})
+    return {"requests": out}
+
+
+@api.post("/me/requests/{gid}", response_model=OkOut, summary="Approve or refuse an institution's request to see my data")
+def answer_request(gid: str, body: ApproveIn, pid: str = Depends(citizen_id)):
+    if not db.decide_grant(gid, pid, body.approve):
+        raise AuthError("request_gone", 409)
+    return {"ok": True}
+
+
 # ---------------------------------------------------------------- institution: scan
-@api.post("/scan", response_model=ScanOut, response_model_exclude_none=True, summary="Scan a citizen's QR")
+@api.post("/scan", response_model=ScanRequestOut, summary="Scan a citizen's QR: asks for their approval, returns no data")
 def scan(body: ScanIn, inst: Institution = Depends(institution)):
     code = body.code.strip()
     token = code[len(QR_PREFIX):] if code.startswith(QR_PREFIX) else ""
@@ -200,18 +223,32 @@ def scan(body: ScanIn, inst: Institution = Depends(institution)):
         raise AuthError("qr_invalid", 404)
     if not db.bind_qr(token, inst.id):                  # the first scanner owns this code
         raise AuthError("qr_used", 403)
-    grant = db.open_grant(person_id, inst.id)
-    view = service.shared_view(inst, person_id, grant)
-    items = view.pop("items")
-    return {"institution": _inst_out(inst), "share": {"id": grant["id"], "expires_at": grant["expires_at"], "items": items}, **view}
+    g = db.open_grant(person_id, inst.id)
+    return {"institution": _inst_out(inst), "share": {"id": g["id"], "status": g["status"], "expires_at": g["expires_at"]}}
 
 
-@api.get("/scan/status/{gid}", response_model=ScanStatus, summary="Is the visit I opened still open? (the screen wipes itself when not)")
-def scan_status(gid: str, inst: Institution = Depends(institution)):
+def _own_visit(gid: str, inst: Institution) -> dict:
     g = db.get_grant(gid)
     if not g or g["grantee"] != inst.id:
         raise AuthError("qr_invalid", 404)
-    return {"active": g["active"], "expires_at": g["expires_at"]}
+    return g
+
+
+@api.get("/scan/status/{gid}", response_model=ScanStatus, summary="Has the citizen answered, and is the visit still open?")
+def scan_status(gid: str, inst: Institution = Depends(institution)):
+    g = _own_visit(gid, inst)
+    return {"status": g["status"], "active": g["active"], "expires_at": g["expires_at"]}
+
+
+@api.get("/scan/result/{gid}", response_model=ScanOut, response_model_exclude_none=True,
+         summary="The data this institution type may see, only after the citizen approved")
+def scan_result(gid: str, inst: Institution = Depends(institution)):
+    g = _own_visit(gid, inst)
+    if not g["active"]:
+        return JSONResponse({"error": "not_approved", "message": "User didn't approve data viewing"}, status_code=403)
+    view = service.shared_view(inst, g["person_id"], g)
+    items = view.pop("items")
+    return {"institution": _inst_out(inst), "share": {"id": g["id"], "expires_at": g["expires_at"], "items": items}, **view}
 
 
 app.include_router(api)

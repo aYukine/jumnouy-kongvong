@@ -165,7 +165,29 @@ class ScanOut(Sections):
     level: Level | None = None
 
 
+class ScanRequestOut(BaseModel):
+    """A scan only asks. No data until the citizen approves."""
+    institution: InstitutionOut
+    share: dict
+
+
+class ApproveIn(BaseModel):
+    approve: bool
+
+
+class PendingRequest(BaseModel):
+    id: str
+    institution: InstitutionOut
+    items: list[str]
+    expires_at: str
+
+
+class RequestsOut(BaseModel):
+    requests: list[PendingRequest]
+
+
 class ScanStatus(BaseModel):
+    status: str
     active: bool
     expires_at: str
 

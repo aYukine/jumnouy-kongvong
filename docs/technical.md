@@ -3,8 +3,8 @@
 **Connecting ministry data so shock-affected families get help in time.**
 
 Jomnuy is a mediator between citizens, institutions and government data on the CamDX **sandbox** (synthetic data only).
-A citizen proves who they are with an ID card and shows a short-lived QR code. An institution scans it and receives
-only the slice of data approved for its *type*, for ten minutes. Ministry data is read on demand and never written to disk.
+A citizen proves who they are with an ID card and shows a short-lived QR code. An institution scans it, the citizen
+approves, and only then does it receive the slice of data set for its *type*, for ten minutes. Ministry data is read on demand and never written to disk.
 
 Animated data-flow diagram: [`data_flow.html`](data_flow.html) (open in any browser, works offline).
 
@@ -81,7 +81,9 @@ Failed card checks and sign-ins are limited to 6 per 10 minutes per client (in m
 | Issue | `GET /api/me/qr` creates a random token; content is `jomnuy:<token>`. The app asks for a new one every 25 s |
 | Validity | 75 s |
 | First scan | The token binds to that institution; any other gets `qr_used` |
-| Visit | 10 minutes per person and institution. A repeat scan re-uses the open visit |
+| Request | A scan returns no data. The citizen has 60 s to approve or refuse; no answer counts as refused |
+| Refused | `GET /api/scan/result/{visit}` answers 403 `not_approved`, "User didn't approve data viewing"; the citizen's QR tokens expire |
+| Visit | 10 minutes from approval, per person and institution. A repeat scan re-uses the open visit without asking again |
 | Screen | Polls `/api/scan/status/{visit}` every 4 s and wipes itself when the visit is over |
 | Citizen ends | All open visits are closed and all outstanding QR tokens expire |
 
@@ -91,7 +93,8 @@ The QR contains no personal data. The institution never receives the person ID: 
 
 ## 4. Authorisation: what each institution type receives
 
-The type decides. Neither the institution nor the citizen can widen or narrow it.
+The type decides which items are requested; the citizen approves or refuses the request as a whole. Nothing is read
+from the ministries before approval.
 
 | Type | Coverage | Other items |
 |---|---|---|
@@ -134,8 +137,11 @@ Interactive reference: `/api/docs`.
 | `GET /api/me/qr` | citizen | Fresh QR token |
 | `POST /api/me/revoke` | citizen | End every visit and QR |
 | `GET /api/me/log` | citizen | Who scanned, what was read, which visits are open |
-| `POST /api/scan` | institution | Redeem a QR; returns the type's slice |
-| `GET /api/scan/status/{visit}` | institution | Is the visit still open |
+| `GET /api/me/requests` | citizen | Who is waiting for approval, and for which items |
+| `POST /api/me/requests/{visit}` | citizen | `{approve: true or false}` |
+| `POST /api/scan` | institution | Redeem a QR; creates a request, returns no data |
+| `GET /api/scan/status/{visit}` | institution | `pending`, `approved`, `denied` or `ended` |
+| `GET /api/scan/result/{visit}` | institution | The type's slice, only after approval |
 
 There is no lookup by person ID and no search.
 
@@ -182,7 +188,7 @@ Used owners: MOI, MOH, MOP, MLVT, MOSVY, MOEYS, MOC, MEF, MPWT. Not used by the 
 | Card sign-in | 2 |
 | Citizen core record (`/api/me`) | about 9 |
 | Citizen extra sections (`/api/me/more`) | about 18, plus 2 per business and up to a few per application |
-| Clinic scan | about 4 |
+| Clinic scan | 0 until approved, then about 4 |
 | QR refresh, status poll, institution sign-in, log, revoke | 0 (the session check may read the person record once an hour) |
 
 Calls inside a request run in parallel where independent. Repeats within the cache lifetime cost nothing, and a log line is
@@ -213,7 +219,7 @@ No ministry record is written to the database or to the browser's persistent sto
 
 ```sql
 qr_tokens    (token PK, person_id, expires_at, bound_to)
-grants       (id PK, person_id, grantee, created_at, expires_at, ended_at)
+grants       (id PK, person_id, grantee, created_at, expires_at, ended_at, approved_at, denied_at)
 audit        (id PK, ts, request_id, person_id, actor, purpose, consent_id, owner, route, decision)
 institutions (id PK, kind, ministry, name_en, name_kh, area_en, area_kh, salt, pass_hash)
 ```
@@ -224,17 +230,19 @@ by scan. A citizen reading their own record is not logged.
 ### 7.3 Data path of one scan
 
 1. The institution's browser decodes the QR and posts the token.
-2. The server resolves it, binds it to that institution and opens a visit.
-3. A `Session` is created with the type's fields only.
-4. Records are fetched (cache first), and each read is audited.
-5. The server keeps only what the type may see and returns it as JSON.
-6. The browser holds it in memory until the visit ends.
+2. The server resolves it, binds it to that institution and creates a pending request.
+3. The citizen's app (polling every 2 s) shows who is asking and for what. The citizen approves or refuses.
+4. The institution's screen (polling every 1.5 s) sees the approval and asks for the result.
+5. A `Session` is created with the type's fields only.
+6. Records are fetched (cache first), and each read is audited.
+7. The server keeps only what the type may see and returns it as JSON.
+8. The browser holds it in memory until the visit ends.
 
 ---
 
 ## 8. Security posture and known limits
 
-In place: signed `HttpOnly` cookies, hashed passcodes, sign-in throttling, server-side per-type filtering, short-lived
+In place: citizen approval before any read, signed `HttpOnly` cookies, hashed passcodes, sign-in throttling, server-side per-type filtering, short-lived
 single-institution QR tokens, citizen-side revocation and log, a read-only container with all capabilities dropped,
 published on `127.0.0.1` by default.
 

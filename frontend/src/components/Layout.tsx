@@ -3,6 +3,7 @@ import { useLogout, useSession } from "../api";
 import { useScanResult } from "../scan";
 import { PALETTES, useSettings, type Palette } from "../settings";
 import { useSheet } from "../sheet";
+import { ApprovalPrompt } from "./ApprovalPrompt";
 import { Icon } from "./ui";
 
 const CITIZEN_TABS = [["/", "home", "home"], ["/info", "info", "person"], ["/log", "log", "log"]] as const;
@@ -70,6 +71,7 @@ export default function Layout() {
       {!bottom && tabs && <Tabs className="tabs-top" />}
       <main id="view"><div className="page" key={pathname}><Outlet /></div></main>
       {bottom && tabs && <div className="dock"><Tabs /></div>}
+      {tabs && <ApprovalPrompt />}
     </div>
   );
 }

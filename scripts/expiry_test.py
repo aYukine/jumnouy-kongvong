@@ -42,14 +42,25 @@ st, first = inst.call("POST", "/api/scan", {"code": q1["code"]})
 ok = st == 200
 print(("  ok   " if ok else "  FAIL ") + "a live QR scans")
 gid = first["share"]["id"]
-with sqlite3.connect(DB) as c:        # the QR on screen ran past its ttl; the visit window ran past its lifeline
+cit.call("POST", f"/api/me/requests/{gid}", {"approve": True})
+st, q3 = cit.call("GET", "/api/me/qr")
+other = C()
+other.call("POST", "/api/auth/institution", {"institution_id": "HC-02", "passcode": SEED["HC-02"]["passcode"]})
+st, waiting = other.call("POST", "/api/scan", {"code": q3["code"]})
+wid = waiting["share"]["id"]
+with sqlite3.connect(DB) as c:
+    c.execute("UPDATE grants SET expires_at=? WHERE id=?", ("2000-01-01T00:00:00+07:00", wid))   # nobody answered in time        # the QR on screen ran past its ttl; the visit window ran past its lifeline
     c.execute("UPDATE qr_tokens SET expires_at=1 WHERE token=?", (q2["code"].split(":", 1)[1],))
     past = (datetime.now(timezone.utc).astimezone() - timedelta(seconds=5)).isoformat(timespec="seconds")
     c.execute("UPDATE grants SET expires_at=? WHERE id=?", (past, gid))
 r1 = inst.call("POST", "/api/scan", {"code": q2["code"]})
 r2 = inst.call("GET", f"/api/scan/status/{gid}")
+r3 = other.call("GET", f"/api/scan/result/{wid}")
+r4 = cit.call("POST", f"/api/me/requests/{wid}", {"approve": True})
 checks = [("an expired QR cannot be scanned", r1[0] == 404 and r1[1].get("error") == "qr_invalid"),
-          ("the visit window ends at its lifeline (status inactive)", r2[0] == 200 and r2[1]["active"] is False)]
+          ("the visit window ends at its lifeline (status inactive)", r2[0] == 200 and r2[1]["active"] is False),
+          ("an unanswered request counts as not approved", r3[0] == 403 and r3[1].get("error") == "not_approved"),
+          ("and cannot be approved late", r4[0] == 409)]
 for label, good in checks:
     print(("  ok   " if good else "  FAIL ") + label)
 sys.exit(0 if ok and all(g for _, g in checks) else 1)

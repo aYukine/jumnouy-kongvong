@@ -121,10 +121,37 @@ check("the old code stays valid until its short ttl ends", inst["HC-01"].call("P
 
 
 def scan_with(iid):
-    """a brand-new QR, scanned by one institution"""
+    """a brand-new QR, scanned by one institution, approved by the citizen, then read"""
     st, q = cit.call("GET", "/api/me/qr")
     st, r = inst[iid].call("POST", "/api/scan", {"code": q["code"]})
+    if st == 200:
+        cit.call("POST", f"/api/me/requests/{r['share']['id']}", {"approve": True})
+        st, r = inst[iid].call("GET", f"/api/scan/result/{r['share']['id']}")
     return q, st, r
+
+
+print("nothing is shown until the citizen approves")
+refuse = "User didn't approve data viewing"
+st, q = cit.call("GET", "/api/me/qr")
+st, req = inst["CM-01"].call("POST", "/api/scan", {"code": q["code"]})
+vid = req.get("share", {}).get("id")
+check("a scan only creates a request: no person, no data", st == 200 and set(req) == {"institution", "share"} and req["share"]["status"] == "pending", str(req)[:200])
+st, b = inst["CM-01"].call("GET", f"/api/scan/result/{vid}")
+check("reading before an answer is refused", st == 403 and b.get("message") == refuse, f"{st} {b}")
+st, rq = cit.call("GET", "/api/me/requests")
+asked = next((x for x in rq["requests"] if x["id"] == vid), None)
+check("the citizen sees who is asking and for what", bool(asked) and asked["institution"]["id"] == "CM-01" and set(asked["items"]) == {"residence", "civil", "lostid"}, str(rq)[:200])
+nosy = Client(); nosy.call("POST", "/api/auth/citizen", {"card": code_for(valid2)})
+check("another citizen cannot approve it", nosy.call("POST", f"/api/me/requests/{vid}", {"approve": True})[0] == 409)
+check("an institution cannot approve it", inst["CM-01"].call("POST", f"/api/me/requests/{vid}", {"approve": True})[0] == 401)
+st, _ = cit.call("POST", f"/api/me/requests/{vid}", {"approve": False})
+st2, s = inst["CM-01"].call("GET", f"/api/scan/status/{vid}")
+st3, b = inst["CM-01"].call("GET", f"/api/scan/result/{vid}")
+check("refused: the institution is told the user didn't approve", st == 200 and s["status"] == "denied" and st3 == 403 and b.get("message") == refuse, f"{s} {b}")
+check("refused: it cannot be approved afterwards", cit.call("POST", f"/api/me/requests/{vid}", {"approve": True})[0] == 409)
+check("refused: the same QR cannot ask again", inst["CM-01"].call("POST", "/api/scan", {"code": q["code"]})[0] == 404)
+st, lg0 = cit.call("GET", "/api/me/log")
+check("refused: the log records it, with nothing read", any(e["institution_id"] == "CM-01" and e["decision"] == "DENIED" and e["calls"] == 0 for e in lg0["entries"]), str(lg0["entries"])[:200])
 
 
 print("the institution TYPE decides what it receives (government-approved)")

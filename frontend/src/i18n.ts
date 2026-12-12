@@ -184,6 +184,8 @@ const km = {
   "err.card_invalid": "ប័ណ្ណមិនត្រឹមត្រូវ", "err.card_mismatch": "ទិន្នន័យមិនត្រូវនឹងទិន្នន័យរដ្ឋ",
   "err.id_lost": "ប័ណ្ណបាត់ សូមទាក់ទងការិយាល័យ", "err.id_expired": "ប័ណ្ណផុតកំណត់", "err.id_revoked": "ប័ណ្ណត្រូវបានលុបចោល",
   "err.throttled": "ព្យាយាមច្រើនពេក សូមរង់ចាំ", "err.bad_credentials": "លេខកូដមិនត្រឹមត្រូវ",
+  "ask.title": "ចង់មើលទិន្នន័យរបស់អ្នក", "ask.approve": "យល់ព្រម", "ask.deny": "មិនយល់ព្រម", "ask.wait": "កំពុងរង់ចាំការយល់ព្រម",
+  "err.not_approved": "ម្ចាស់ទិន្នន័យមិនបានយល់ព្រមឱ្យមើលទិន្នន័យ", "err.request_gone": "សំណើនេះផុតកំណត់ហើយ",
   "err.qr_invalid": "QR មិនត្រឹមត្រូវ ឬផុតកំណត់", "err.qr_used": "QR នេះត្រូវបានប្រើដោយស្ថាប័នផ្សេង", 
 } as const;
 
@@ -361,6 +363,8 @@ const en: Record<Key, string> = {
   "err.card_invalid": "Card not valid", "err.card_mismatch": "Card data does not match government records",
   "err.id_lost": "Card reported lost. Please contact an office", "err.id_expired": "Card expired", "err.id_revoked": "Card was revoked",
   "err.throttled": "Too many attempts. Please wait", "err.bad_credentials": "Wrong passcode",
+  "ask.title": "wants to see your data", "ask.approve": "Approve", "ask.deny": "Don't approve", "ask.wait": "Waiting for approval",
+  "err.not_approved": "User didn't approve data viewing", "err.request_gone": "This request has expired",
   "err.qr_invalid": "QR not valid or expired", "err.qr_used": "This QR belongs to another institution", 
 };
 
