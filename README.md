@@ -10,12 +10,16 @@ face check are simulated.
 
 You need Docker with Compose, and a CamDX sandbox team token.
 
+Copy `.env.example` to `.env` and put the token after `CAMDX_TOKEN=`. Then:
+
 ```bash
-echo 'CAMDX_TOKEN=<your team token>' > .env
-docker compose up -d --build
+./run.sh deploy start
 ```
 
-Wait for the build, then open **http://127.0.0.1:18732**. Stop it with `docker compose down`.
+It builds, waits until the app is ready and prints the address: **http://127.0.0.1:18732**.
+Stop it with `./run.sh deploy stop`.
+
+On Windows without a Bash shell, use `docker compose up -d --build` and `docker compose down` instead.
 
 ## Try it (about 3 minutes)
 
