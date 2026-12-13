@@ -8,7 +8,7 @@ face check are simulated.
 
 ## Run it
 
-You need Docker with Compose, and a CamDX sandbox team token.
+You need Linux, Docker with Compose, and a CamDX sandbox team token.
 
 Copy `.env.example` to `.env` and put the token after `CAMDX_TOKEN=`. Then:
 
@@ -18,8 +18,6 @@ Copy `.env.example` to `.env` and put the token after `CAMDX_TOKEN=`. Then:
 
 It builds, waits until the app is ready and prints the address: **http://127.0.0.1:18732**.
 Stop it with `./run.sh deploy stop`.
-
-On Windows without a Bash shell, use `docker compose up -d --build` and `docker compose down` instead.
 
 ## Try it (about 3 minutes)
 
